@@ -1,38 +1,73 @@
-# sv
+# Сакалоў
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
+Личный сайт-блог о велопоездках: <https://sakalou.by>.
 
-## Creating a project
+Сайт переезжает со SvelteKit (SSG, GitHub Pages) на **Nuxt 4 с SSR на Cloudflare Workers**. Работа ведётся в ветке `nuxt`; пока она не влита, на `main` остаётся старая версия.
 
-If you're seeing this, you've probably already done this step. Congrats!
+## Стек
+
+- [Nuxt 4](https://nuxt.com) (`app/` и `server/`), Vue 3, TypeScript
+- Nitro с пресетом `cloudflare_module` (Cloudflare Workers)
+- Tailwind CSS 4 и `@tailwindcss/typography`
+- Планируется: Cloudflare D1 (Drizzle ORM), R2 для фото и GPX, Tiptap для текстов, MapLibre GL для карты, Cloudflare Access для админки
+
+## Требования
+
+- Node.js ≥ 24.15 (часть зависимостей линтера требует эту версию, в `.npmrc` включён `engine-strict`)
+- npm
+
+## Разработка
 
 ```sh
-# create a new project in the current directory
-npx sv create
-
-# create a new project in my-app
-npx sv create my-app
+npm install
+npm run dev        # dev-сервер на http://localhost:3000
 ```
 
-## Developing
+| Команда           | Что делает                                         |
+| ----------------- | -------------------------------------------------- |
+| `npm run dev`     | dev-сервер (Node, с эмуляцией привязок Cloudflare) |
+| `npm run build`   | сборка в `.output/` под Cloudflare Workers         |
+| `npm run preview` | запуск собранной версии                            |
+| `npm run check`   | проверка типов (`nuxt prepare` и `vue-tsc`)        |
+| `npm run lint`    | проверка форматирования (Prettier) и ESLint        |
+| `npm run format`  | автоформатирование                                 |
 
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
+## Структура
 
-```sh
-npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
+```
+app/                 Vue-приложение: страницы, компоненты, композаблы, стили
+  assets/css/        main.css (Tailwind)
+  components/        компоненты (general/ — шапка, тема, крошки)
+  composables/       useBreadcrumbs (крошки, title, schema.org)
+  pages/             роуты: /, /rides, /rides/[slug], /blog, /blog/[slug]
+  utils/             общие утилиты (категории)
+public/              статика: favicon.svg, sprite.svg
+legacy/              прежний SvelteKit-сайт и .svx-посты (источник для миграции контента)
+nuxt.config.ts       конфиг Nuxt и Nitro
+wrangler.jsonc       конфиг Cloudflare Workers
 ```
 
-## Building
+Классы Tailwind из `nuxt.config.ts` подхватываются через `@source` в `app/assets/css/main.css`: Tailwind сканирует только папку `app/`.
 
-To create a production version of your app:
+## Деплой
+
+Целевая схема: GitHub → Cloudflare Workers Builds, секреты хранятся в Cloudflare, миграции БД применяются отдельным шагом. Ручной деплой:
 
 ```sh
 npm run build
+npx wrangler --cwd .output deploy
 ```
 
-You can preview the production build with `npm run preview`.
+Пока `main` деплоится на GitHub Pages workflow `.github/workflows/deploy.yml`.
 
-> To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+## План миграции
+
+1. ✅ Каркас Nuxt + Cloudflare, шапка, футер, тема, крошки, страницы-заглушки
+2. D1 + Drizzle, таблица `posts`
+3. Конвертер `legacy/src/content/**/*.svx` → JSON (Tiptap/ProseMirror)
+4. Публичные страницы на данных из D1 с теми же URL, og-теги
+5. Деплой на Cloudflare и переключение домена `sakalou.by`
+6. Админка (Cloudflare Access) и редактор Tiptap
+7. Фото в R2 вместо ImageKit
+8. GPX и карта
+9. Теги, поиск, блоки рекомендаций

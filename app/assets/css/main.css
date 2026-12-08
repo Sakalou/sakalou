@@ -1,0 +1,18 @@
+@import 'tailwindcss';
+@plugin '@tailwindcss/typography';
+@source '../../../nuxt.config.ts';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-ibm-plex-sans: 'IBM Plex Sans', var(--font-sans);
+  --font-raleway: 'Raleway', var(--font-sans);
+}
+
+html {
+  height: 100%;
+}
+
+#__nuxt {
+  display: contents;
+}

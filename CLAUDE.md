@@ -1,4 +1,6 @@
+- Стек: Nuxt 4 (`app/` + `server/`), Nitro preset `cloudflare_module`, Tailwind 4. Старый SvelteKit-сайт и `.svx`-контент лежат в `legacy/` до завершения миграции (ветка `nuxt`).
 - Run `npm run lint` to check formatting and lint; `npm run format` to fix formatting.
 - Start the dev server with `npm run dev`.
-- The posts list (`src/lib/content/posts.ts`) is built automatically from the frontmatter of `src/content/{rides,blog}/*.svx` via `import.meta.glob`; just add or edit an `.svx` file.
-- Run `npm run check` for type checking; it runs `svelte-kit sync` first.
+- Run `npm run check` for type checking; it runs `nuxt prepare` first.
+- Сборка под Cloudflare: `npm run build`, предпросмотр: `npm run preview`.
+- Локально нужен Node >= 24.15 (часть зависимостей линтера требует); в `.npmrc` включён `engine-strict`.
