@@ -1,10 +1,12 @@
 <script setup lang="ts">
-const { slug } = useRoute().params;
+definePageMeta({ validate: (route) => isCategory(route.params.category) });
+
+const { category, slug } = useRoute().params as { category: Category; slug: string };
 
 // Пока заглушка: когда подключим D1, здесь будет заголовок поста из данных страницы.
 const crumbs = useBreadcrumbs(() => [
-  { label: CATEGORY_NAMES.blog, to: '/blog' },
-  { label: String(slug) }
+  { label: CATEGORY_NAMES[category], to: `/${category}` },
+  { label: slug }
 ]);
 </script>
 

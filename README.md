@@ -37,10 +37,11 @@ npm run dev        # dev-сервер на http://localhost:3000
 ```
 app/                 Vue-приложение: страницы, компоненты, композаблы, стили
   assets/css/        main.css (Tailwind)
-  components/        компоненты (general/ — шапка, тема, крошки)
+  layouts/           default.vue (каркас сайта)
+  components/        AppHeader, AppFooter, PageTitle, TextLink; general/ — тема, крошки
   composables/       useBreadcrumbs (крошки, title, schema.org)
-  pages/             роуты: /, /rides, /rides/[slug], /blog, /blog/[slug]
-  utils/             общие утилиты (категории)
+  pages/             роуты: /, /[category], /[category]/[slug] (rides | blog)
+  utils/             утилиты (категории, formatDate)
 public/              статика: favicon.svg, sprite.svg
 legacy/              прежний SvelteKit-сайт и .svx-посты (источник для миграции контента)
 nuxt.config.ts       конфиг Nuxt и Nitro
