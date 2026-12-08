@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolve } from '$app/paths';
   import { posts } from '$lib/content/posts';
   import { Category } from '$lib/enums/Category';
   import { content } from '$lib/store/content.svelte.js';
@@ -11,8 +12,9 @@
       }[content.crumbs[0]]
   );
   const postName: string | undefined = $derived(
-    content.crumbs[1] &&
-      posts[content.crumbs[0]].find(({ slug }) => slug === content.crumbs[1])?.title
+    content.crumbs[0] &&
+      content.crumbs[1] &&
+      posts[content.crumbs[0]]?.find(({ slug }) => slug === content.crumbs[1])?.title
   );
 </script>
 

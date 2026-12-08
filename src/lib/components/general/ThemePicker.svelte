@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
 
-  const THEMES = [
+  type Theme = 'system' | 'light' | 'dark';
+
+  const THEMES: { value: Theme; icon: string }[] = [
     { value: 'system', icon: 'computer-desktop' },
     { value: 'light', icon: 'sun' },
     { value: 'dark', icon: 'moon' }
   ];
-  let selected: string = $state('system');
+  let selected: Theme = $state('system');
 
   onMount(() => {
     if (localStorage.theme) {
