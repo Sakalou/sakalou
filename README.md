@@ -20,17 +20,23 @@
 
 ```sh
 npm install
+npm run db:migrate    # создать таблицы в локальной D1
+npm run content:seed  # загрузить посты из legacy/
 npm run dev        # dev-сервер на http://localhost:3000
 ```
 
-| Команда           | Что делает                                         |
-| ----------------- | -------------------------------------------------- |
-| `npm run dev`     | dev-сервер (Node, с эмуляцией привязок Cloudflare) |
-| `npm run build`   | сборка в `.output/` под Cloudflare Workers         |
-| `npm run preview` | запуск собранной версии                            |
-| `npm run check`   | проверка типов (`nuxt prepare` и `vue-tsc`)        |
-| `npm run lint`    | проверка форматирования (Prettier) и ESLint        |
-| `npm run format`  | автоформатирование                                 |
+| Команда                 | Что делает                                                                 |
+| ----------------------- | -------------------------------------------------------------------------- |
+| `npm run dev`           | dev-сервер (Node, с эмуляцией привязок Cloudflare)                         |
+| `npm run build`         | сборка в `.output/` под Cloudflare Workers                                 |
+| `npm run preview`       | запуск собранной версии                                                    |
+| `npm run check`         | проверка типов (`nuxt typecheck`)                                          |
+| `npm run lint`          | проверка форматирования (Prettier) и ESLint                                |
+| `npm run format`        | автоформатирование                                                         |
+| `npm run db:generate`   | сгенерировать SQL-миграцию из `server/db/schema.ts` (drizzle-kit)          |
+| `npm run db:migrate`    | применить миграции к локальной D1 (`wrangler d1 migrations apply --local`) |
+| `npm run content:build` | конвертировать `legacy/src/content/**/*.svx` в `.data/seed.sql`            |
+| `npm run content:seed`  | `content:build` и загрузка в локальную D1                                  |
 
 ## Структура
 
@@ -43,6 +49,11 @@ app/                 Vue-приложение: страницы, компоне�
   pages/             роуты: /, /[category], /[category]/[slug] (rides | blog)
   utils/             утилиты (категории, formatDate)
 public/              статика: favicon.svg, sprite.svg
+server/db/          схема Drizzle (D1)
+server/api/         API (пока /api/posts)
+shared/content/     тип тела поста (ProseMirror JSON)
+scripts/            конвертер .svx → JSON и генерация seed
+migrations/         SQL-миграции D1
 legacy/              прежний SvelteKit-сайт и .svx-посты (источник для миграции контента)
 nuxt.config.ts       конфиг Nuxt и Nitro
 wrangler.jsonc       конфиг Cloudflare Workers
@@ -64,8 +75,8 @@ npx wrangler --cwd .output deploy
 ## План миграции
 
 1. ✅ Каркас Nuxt + Cloudflare, шапка, футер, тема, крошки, страницы-заглушки
-2. D1 + Drizzle, таблица `posts`
-3. Конвертер `legacy/src/content/**/*.svx` → JSON (Tiptap/ProseMirror)
+2. ✅ D1 + Drizzle, таблица `posts`
+3. ✅ Конвертер `legacy/src/content/**/*.svx` → JSON (Tiptap/ProseMirror)
 4. Публичные страницы на данных из D1 с теми же URL, og-теги
 5. Деплой на Cloudflare и переключение домена `sakalou.by`
 6. Админка (Cloudflare Access) и редактор Tiptap

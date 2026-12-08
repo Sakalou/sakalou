@@ -1,5 +1,15 @@
 {
   "name": "sakalou",
   "compatibility_date": "2026-12-01",
-  "compatibility_flags": ["nodejs_compat"]
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sakalou",
+      // Для локальной разработки подойдёт любой UUID. Перед деплоем:
+      // `npx wrangler d1 create sakalou` и подставить настоящий database_id.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ]
 }
