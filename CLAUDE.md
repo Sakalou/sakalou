@@ -1,0 +1,4 @@
+- Run `npm run lint` to check formatting and lint; `npm run format` to fix formatting.
+- Start the dev server with `npm run dev`.
+- The posts list (`src/lib/content/posts.ts`) is built automatically from the frontmatter of `src/content/{rides,blog}/*.svx` via `import.meta.glob`; just add or edit an `.svx` file.
+- Run `npm run check` for type checking; it runs `svelte-kit sync` first.
