@@ -1,20 +1,14 @@
 <script lang="ts">
+  import { resolve } from '$app/paths';
   import { Category } from '$lib/enums/Category';
   import type { Ride } from '$lib/models/content/Ride';
 
   const { category, posts }: { category: Category; posts: Ride[] } = $props();
 
-  const hasMore: boolean = $derived(posts.length > 5);
   const title: string = $derived(
     {
       [Category.BLOG]: 'Блог',
       [Category.RIDES]: 'Велоотчеты'
-    }[category]
-  );
-  const moreText: string = $derived(
-    {
-      [Category.BLOG]: 'Другие записи в блоге',
-      [Category.RIDES]: 'Другие велоотчеты'
     }[category]
   );
 
@@ -36,7 +30,9 @@
       font-semibold
       lg:text-2xl"
   >
-    <a href={category} class="underline underline-offset-6 hover:no-underline">{title}</a>
+    <a href={resolve(`/${category}`)} class="underline underline-offset-6 hover:no-underline"
+      >{title}</a
+    >
   </h2>
 
   <div class="-mx-4">
@@ -44,7 +40,7 @@
       {#each posts.slice(0, 3) as { slug, title, image, category, date } (slug)}
         {@const src = `https://ik.imagekit.io/sakalou/${category}/${slug}/${image}`}
         <li class="w-85 shrink-0 pr-4 lg:w-1/3">
-          <a href="{category}/{slug}" class="relative block dark:text-black">
+          <a href={resolve(`/${category}/${slug}`)} class="relative block dark:text-black">
             <img
               class="block aspect-4/3 w-full border-b-transparent"
               {src}
@@ -66,19 +62,6 @@
           </a>
         </li>
       {/each}
-
-      <!-- {#if hasMore}
-        <li
-          class="flex w-[calc(100vw_-_var(--spacing)*20)] max-w-92 shrink items-center justify-center text-center sm:w-[calc(50vw_-_var(--spacing)*14)]"
-        >
-          <a
-            href={category}
-            class="relative text-xl text-sky-600 underline underline-offset-4 hover:no-underline dark:text-sky-300"
-          >
-            <span>{moreText} →</span>
-          </a>
-        </li>
-      {/if} -->
     </ul>
   </div>
 </section>

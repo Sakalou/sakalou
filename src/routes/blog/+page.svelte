@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolve } from '$app/paths';
   import { posts } from '$lib/content/posts';
   import { Category } from '$lib/enums/Category';
 
@@ -27,7 +28,7 @@
     {#each posts[Category.BLOG] as { slug, title, image, category, date } (slug)}
       {@const src = `https://ik.imagekit.io/sakalou/${category}/${slug}/${image}`}
       <li>
-        <a href="blog/{slug}" class="relative block dark:text-black">
+        <a href={resolve('/blog/[slug]', { slug })} class="relative block dark:text-black">
           <img
             class="block aspect-4/3 w-full border-b-transparent"
             {src}

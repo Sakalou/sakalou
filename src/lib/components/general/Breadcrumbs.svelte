@@ -22,7 +22,7 @@
   <ul class="flex flex-wrap gap-x-3 gap-y-1 text-sm text-neutral-500 dark:text-neutral-400">
     <li class="flex gap-3 not-last:after:content-['›']">
       <a
-        href="/"
+        href={resolve('/')}
         aria-label="Главная"
         class="text-black hover:text-neutral-500 dark:text-white dark:hover:text-neutral-400"
       >
@@ -32,11 +32,11 @@
       </a>
     </li>
 
-    {#if categoryName}
+    {#if content.crumbs[0] && categoryName}
       <li class="flex gap-3 not-last:after:content-['›']">
         {#if postName}
           <a
-            href="/{content.crumbs[0]}"
+            href={resolve(`/${content.crumbs[0]}`)}
             class="text-black hover:text-neutral-500 dark:text-white dark:hover:text-neutral-400"
           >
             {categoryName}
