@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolve } from '$app/paths';
   import { posts } from '$lib/content/posts';
   import { Category } from '$lib/enums/Category';
   import { content } from '$lib/store/content.svelte.js';
@@ -11,8 +12,9 @@
       }[content.crumbs[0]]
   );
   const postName: string | undefined = $derived(
-    content.crumbs[1] &&
-      posts[content.crumbs[0]].find(({ slug }) => slug === content.crumbs[1])?.title
+    content.crumbs[0] &&
+      content.crumbs[1] &&
+      posts[content.crumbs[0]]?.find(({ slug }) => slug === content.crumbs[1])?.title
   );
 </script>
 
@@ -20,7 +22,7 @@
   <ul class="flex flex-wrap gap-x-3 gap-y-1 text-sm text-neutral-500 dark:text-neutral-400">
     <li class="flex gap-3 not-last:after:content-['›']">
       <a
-        href="/"
+        href={resolve('/')}
         aria-label="Главная"
         class="text-black hover:text-neutral-500 dark:text-white dark:hover:text-neutral-400"
       >
@@ -30,11 +32,11 @@
       </a>
     </li>
 
-    {#if categoryName}
+    {#if content.crumbs[0] && categoryName}
       <li class="flex gap-3 not-last:after:content-['›']">
         {#if postName}
           <a
-            href="/{content.crumbs[0]}"
+            href={resolve(`/${content.crumbs[0]}`)}
             class="text-black hover:text-neutral-500 dark:text-white dark:hover:text-neutral-400"
           >
             {categoryName}

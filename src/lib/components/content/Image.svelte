@@ -19,7 +19,7 @@
     title?: string;
   } = $props();
 
-  const src: string = `https://ik.imagekit.io/sakalou${$page.url.pathname}/${file}`;
+  const src: string = $derived(`https://ik.imagekit.io/sakalou${$page.url.pathname}/${file}`);
   let minWidth: number = $derived.by(() => {
     const calculatedWidth = Math.ceil((ratio[0] * MAX_HEIGHT) / ratio[1]);
 

@@ -1,20 +1,25 @@
 <script lang="ts">
+  import type { Component } from 'svelte';
+
   let {
-    article,
+    article: Content,
     title,
     date,
     track
   }: {
+    article: Component;
     title: string;
     date: string;
     track?: string;
   } = $props();
 
-  const postDate: string = new Intl.DateTimeFormat('ru-RU', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  }).format(new Date(date));
+  const postDate: string = $derived(
+    new Intl.DateTimeFormat('ru-RU', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    }).format(new Date(date))
+  );
 </script>
 
 <article
@@ -62,5 +67,5 @@
     {/if}
   </div>
 
-  {@render article()}
+  <Content />
 </article>
