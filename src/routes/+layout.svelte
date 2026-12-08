@@ -5,7 +5,7 @@
   import { content, crumbNames } from '$lib/store/content.svelte.js';
 
   let { children } = $props();
-  const crumbsVisible = $derived(!!content.crumbs.length);
+  const crumbsVisible = $derived(!!content.crumbs.filter(Boolean).length);
   const title = $derived(
     [crumbNames.postName, crumbNames.categoryName]
       .flatMap((name) => (name ? [`${name} | `] : []))
