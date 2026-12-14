@@ -1,3 +1,5 @@
+import { listPublishedPosts } from '~~/server/db/queries/posts';
+
 export default defineEventHandler((event) => {
   const { category, limit } = getQuery(event);
 
@@ -11,5 +13,5 @@ export default defineEventHandler((event) => {
     throw createError({ statusCode: 400, message: 'limit должен быть от 1 до 100' });
   }
 
-  return listPosts(useDb(event), { category, limit: max });
+  return listPublishedPosts(getDb(event), { category, limit: max });
 });

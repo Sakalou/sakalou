@@ -1,4 +1,5 @@
 const formatter = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: 'UTC',
   year: 'numeric',
   month: 'long',
   day: 'numeric'

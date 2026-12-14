@@ -33,4 +33,4 @@ export const posts = sqliteTable(
   ]
 );
 
-export type Post = typeof posts.$inferSelect;
+export type PostRow = typeof posts.$inferSelect;

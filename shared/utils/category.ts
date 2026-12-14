@@ -8,5 +8,5 @@ export const CATEGORY_NAMES: Record<Category, string> = {
 };
 
 export function isCategory(value: unknown): value is Category {
-  return CATEGORIES.includes(value as Category);
+  return CATEGORIES.some((category) => category === value);
 }

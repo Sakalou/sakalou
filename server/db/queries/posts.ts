@@ -1,8 +1,7 @@
 import { and, desc, eq } from 'drizzle-orm';
 
-type Db = ReturnType<typeof useDb>;
-
-const { posts } = schema;
+import type { Db } from '../../utils/db';
+import { posts } from '../schema';
 
 const previewColumns = {
   category: posts.category,
@@ -14,7 +13,7 @@ const previewColumns = {
 };
 
 /** Опубликованные посты, новые сверху. */
-export function listPosts(
+export function listPublishedPosts(
   db: Db,
   { category, limit }: { category?: Category; limit?: number } = {}
 ) {
@@ -27,7 +26,7 @@ export function listPosts(
   return limit ? query.limit(limit) : query;
 }
 
-export async function findPost(db: Db, category: Category, slug: string) {
+export async function findPublishedPostBySlug(db: Db, category: Category, slug: string) {
   const [post] = await db
     .select({ ...previewColumns, trackUrl: posts.trackUrl, body: posts.body })
     .from(posts)
@@ -35,4 +34,12 @@ export async function findPost(db: Db, category: Category, slug: string) {
     .limit(1);
 
   return post;
+}
+
+export function listPublishedPostUrls(db: Db) {
+  return db
+    .select({ category: posts.category, slug: posts.slug })
+    .from(posts)
+    .where(eq(posts.status, 'published'))
+    .orderBy(posts.category, posts.slug);
 }

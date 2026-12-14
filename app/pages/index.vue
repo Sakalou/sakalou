@@ -1,26 +1,40 @@
 <script setup lang="ts">
-const PREVIEWS = 3;
-
-const previews = (category: Category) =>
-  useFetch('/api/posts', { key: `previews-${category}`, query: { category, limit: PREVIEWS } });
-
-const [{ data: rides }, { data: blog }] = await Promise.all([previews('rides'), previews('blog')]);
-
-const sections = computed(
-  () =>
-    [
-      { category: 'rides', posts: rides.value ?? [] },
-      { category: 'blog', posts: blog.value ?? [] }
-    ] as const
+const sections = await Promise.all(
+  CATEGORIES.map((category) =>
+    useFetch('/api/posts', { key: `previews-${category}`, query: { category, limit: 3 } }).then(
+      ({ data, error }) => ({ category, posts: data.value ?? [], error: error.value })
+    )
+  )
 );
+const failed = sections.find((section) => section.error);
+if (failed?.error && sections.every((section) => section.error)) throwPageError(failed.error);
+const first = sections.find((section) => section.posts.length);
+
+useHead({ titleTemplate: null });
+usePageSeo({
+  path: '/',
+  title: 'Сакалоў. Дневники велосипедиста',
+  description:
+    'Авторские отчёты о велосипедных путешествиях по Беларуси и другим странам. Фотографии, интересные места, GPS-треки и впечатления из поездок.'
+});
 </script>
 
 <template>
   <div class="flex flex-col gap-y-8">
     <PageTitle>Дневники велосипедиста</PageTitle>
-
-    <template v-for="{ category, posts } in sections" :key="category">
-      <PostPreviewsSection v-if="posts.length" :category :posts />
+    <template v-for="{ category, posts, error } in sections" :key="category">
+      <p v-if="error">
+        Не удалось загрузить раздел «<TextLink :to="`/${category}`">{{
+          CATEGORY_NAMES[category]
+        }}</TextLink
+        >». Попробуйте позже.
+      </p>
+      <PostPreviewsSection
+        v-else-if="posts.length"
+        :category
+        :posts
+        :first="category === first?.category"
+      />
     </template>
   </div>
 </template>

@@ -34,14 +34,11 @@ export default defineNuxtConfig({
           href: 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,100..700;1,100..700&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap'
         }
       ],
-      meta: [
-        { name: 'telegram:channel', content: '@sakalounotes' },
-        { name: 'og:site_name', content: 'Сакалоў' }
-      ],
+      meta: [{ name: 'telegram:channel', content: '@sakalounotes' }],
       script: [
         {
           // Ставит класс `dark` до отрисовки, чтобы тема не мигала.
-          innerHTML: `document.documentElement.classList.toggle('dark', localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches));`,
+          innerHTML: `{let t;try{t=localStorage.getItem('theme')}catch{}document.documentElement.classList.toggle('dark',t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches))}`,
           tagPosition: 'head'
         }
       ]

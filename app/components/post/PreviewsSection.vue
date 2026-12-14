@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{ category: Category; posts: PostPreview[] }>();
+defineProps<{ category: Category; posts: PostPreview[]; first?: boolean }>();
 </script>
 
 <template>
@@ -12,8 +12,8 @@ defineProps<{ category: Category; posts: PostPreview[] }>();
 
     <div class="-mx-4">
       <ul class="flex overflow-x-auto pl-4">
-        <li v-for="post in posts" :key="post.slug" class="w-85 shrink-0 pr-4 lg:w-1/3">
-          <PostCard :post />
+        <li v-for="(post, index) in posts" :key="post.slug" class="w-85 shrink-0 pr-4 lg:w-1/3">
+          <PostCard :post :priority="first && index === 0" :eager="first && index < 3" />
         </li>
       </ul>
     </div>

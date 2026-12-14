@@ -6,23 +6,18 @@ export interface Crumb {
 
 /**
  * Крошки текущей страницы (без главной). Вызывается из самой страницы, рядом с её данными:
- * ставит `<title>` и разметку schema.org `BreadcrumbList`, возвращает пункты для `<GeneralBreadcrumbs>`.
+ * добавляет разметку schema.org `BreadcrumbList`, возвращает пункты для `<GeneralBreadcrumbs>`.
  */
 export function useBreadcrumbs(items: MaybeRefOrGetter<Crumb[]>) {
   const crumbs = computed(() => toValue(items));
   const { siteUrl } = useRuntimeConfig().public;
 
   useHead({
-    title: () =>
-      crumbs.value
-        .map(({ label }) => label)
-        .reverse()
-        .join(' | '),
     script: [
       {
         type: 'application/ld+json',
         innerHTML: () =>
-          JSON.stringify({
+          serializeJsonLd({
             '@context': 'https://schema.org',
             '@type': 'BreadcrumbList',
             itemListElement: [{ label: 'Главная', to: '/' }, ...crumbs.value].map(

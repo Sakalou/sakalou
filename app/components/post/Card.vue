@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const props = defineProps<{ post: PostPreview }>();
+const props = defineProps<{ post: PostPreview; priority?: boolean; eager?: boolean }>();
 
 const CARD_WIDTHS = [1440, 1080, 736, 368];
 
@@ -22,7 +22,8 @@ const srcset = computed(() =>
       :srcset
       sizes="(min-width: 600px) 368px, 100vw"
       :alt="post.title"
-      loading="lazy"
+      :loading="priority || eager ? 'eager' : 'lazy'"
+      :fetchpriority="priority ? 'high' : undefined"
       decoding="async"
       class="block aspect-4/3 w-full border-b-transparent"
     />

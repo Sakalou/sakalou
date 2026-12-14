@@ -9,11 +9,12 @@
 - [Nuxt 4](https://nuxt.com) (`app/` и `server/`), Vue 3, TypeScript
 - Nitro с пресетом `cloudflare_module` (Cloudflare Workers)
 - Tailwind CSS 4 и `@tailwindcss/typography`
-- Планируется: Cloudflare D1 (Drizzle ORM), R2 для фото и GPX, Tiptap для текстов, MapLibre GL для карты, Cloudflare Access для админки
+- Cloudflare D1 и Drizzle ORM (пока локально)
+- Планируется: R2 для фото и GPX, Tiptap для текстов, MapLibre GL для карты, Cloudflare Access для админки
 
 ## Требования
 
-- Node.js ≥ 24.15 (часть зависимостей линтера требует эту версию, в `.npmrc` включён `engine-strict`)
+- Node.js 24.15+ в ветке 24 (версия для разработки в `.node-version`, включён `engine-strict`)
 - npm
 
 ## Разработка
@@ -46,11 +47,11 @@ app/                 Vue-приложение: страницы, компоне�
   layouts/           default.vue (каркас сайта)
   components/        AppHeader, AppFooter, PageTitle, TextLink; general/ — тема, крошки;
                      post/ — Card, Grid, PreviewsSection, Article; doc/ — Renderer (JSON → Vue), Photo, Youtube
-  composables/       useBreadcrumbs (крошки, title, schema.org)
+  composables/       useBreadcrumbs (крошки и schema.org), usePageSeo (метатеги и canonical)
   pages/             роуты: /, /[category], /[category]/[slug] (rides | blog)
   utils/             утилиты (категории, formatDate)
 public/              статика: favicon.svg, sprite.svg
-server/db/          схема Drizzle (D1)
+server/db/          схема Drizzle и запросы к D1
 server/api/         API: /api/posts, /api/posts/[category]/[slug]
 shared/content/     тип тела поста (ProseMirror JSON)
 scripts/            конвертер .svx → JSON и генерация seed
