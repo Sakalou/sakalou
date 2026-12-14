@@ -1,26 +1,15 @@
-import { and, desc, eq } from 'drizzle-orm';
+export default defineEventHandler((event) => {
+  const { category, limit } = getQuery(event);
 
-export default defineEventHandler(async (event) => {
-  const { category } = getQuery(event);
-  const db = useDb(event);
+  if (category !== undefined && !isCategory(category)) {
+    throw createError({ statusCode: 400, message: 'Неизвестная категория' });
+  }
 
-  return db
-    .select({
-      category: schema.posts.category,
-      slug: schema.posts.slug,
-      title: schema.posts.title,
-      description: schema.posts.description,
-      date: schema.posts.date,
-      cover: schema.posts.cover
-    })
-    .from(schema.posts)
-    .where(
-      and(
-        eq(schema.posts.status, 'published'),
-        category === 'rides' || category === 'blog'
-          ? eq(schema.posts.category, category)
-          : undefined
-      )
-    )
-    .orderBy(desc(schema.posts.date));
+  const max = limit === undefined ? undefined : Number(limit);
+
+  if (max !== undefined && !(Number.isInteger(max) && max > 0 && max <= 100)) {
+    throw createError({ statusCode: 400, message: 'limit должен быть от 1 до 100' });
+  }
+
+  return listPosts(useDb(event), { category, limit: max });
 });

@@ -2,20 +2,36 @@
 definePageMeta({ validate: (route) => isCategory(route.params.category) });
 
 const { category, slug } = useRoute().params as { category: Category; slug: string };
+const { siteUrl } = useRuntimeConfig().public;
 
-// Пока заглушка: когда подключим D1, здесь будет заголовок поста из данных страницы.
+const { data: post } = await useFetch(`/api/posts/${category}/${slug}`, {
+  key: `post-${category}-${slug}`
+});
+
+if (!post.value) {
+  throw createError({ statusCode: 404, message: 'Статья не найдена', fatal: true });
+}
+
 const crumbs = useBreadcrumbs(() => [
   { label: CATEGORY_NAMES[category], to: `/${category}` },
-  { label: slug }
+  { label: post.value!.title }
 ]);
+
+useSeoMeta({
+  description: post.value.description,
+  // Как и в прежней версии сайта: в og:title уходит описание отчёта.
+  ogTitle: post.value.description,
+  ogUrl: `${siteUrl}/${category}/${slug}`,
+  ogImage: photoUrl(category, slug, post.value.cover, 'w-1200,f-webp,q-70'),
+  ogType: 'article',
+  twitterCard: 'summary_large_image'
+});
 </script>
 
 <template>
-  <div class="flex flex-col gap-y-8">
+  <div v-if="post" class="flex flex-col gap-y-8">
     <GeneralBreadcrumbs :items="crumbs" />
 
-    <article class="prose">
-      <h1>{{ slug }}</h1>
-    </article>
+    <PostArticle :post />
   </div>
 </template>

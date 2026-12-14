@@ -1,0 +1,18 @@
+import type { Doc } from '../content/doc';
+
+/** Пост для лент и карточек: без тела. */
+export interface PostPreview {
+  category: Category;
+  slug: string;
+  title: string;
+  description: string;
+  /** `YYYY-MM-DD` */
+  date: string;
+  /** Имя файла обложки внутри `{category}/{slug}/`. */
+  cover: string;
+}
+
+export interface Post extends PostPreview {
+  trackUrl: string | null;
+  body: Doc;
+}

@@ -16,7 +16,7 @@ export default defineNuxtConfig({
     }
   },
   runtimeConfig: {
-    public: { siteUrl: 'https://sakalou.by' }
+    public: { siteUrl: 'https://sakalou.by', mediaUrl: 'https://ik.imagekit.io/sakalou' }
   },
   app: {
     head: {

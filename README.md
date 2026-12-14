@@ -44,13 +44,14 @@ npm run dev        # dev-сервер на http://localhost:3000
 app/                 Vue-приложение: страницы, компоненты, композаблы, стили
   assets/css/        main.css (Tailwind)
   layouts/           default.vue (каркас сайта)
-  components/        AppHeader, AppFooter, PageTitle, TextLink; general/ — тема, крошки
+  components/        AppHeader, AppFooter, PageTitle, TextLink; general/ — тема, крошки;
+                     post/ — Card, Grid, PreviewsSection, Article; doc/ — Renderer (JSON → Vue), Photo, Youtube
   composables/       useBreadcrumbs (крошки, title, schema.org)
   pages/             роуты: /, /[category], /[category]/[slug] (rides | blog)
   utils/             утилиты (категории, formatDate)
 public/              статика: favicon.svg, sprite.svg
 server/db/          схема Drizzle (D1)
-server/api/         API (пока /api/posts)
+server/api/         API: /api/posts, /api/posts/[category]/[slug]
 shared/content/     тип тела поста (ProseMirror JSON)
 scripts/            конвертер .svx → JSON и генерация seed
 migrations/         SQL-миграции D1
@@ -77,7 +78,7 @@ npx wrangler --cwd .output deploy
 1. ✅ Каркас Nuxt + Cloudflare, шапка, футер, тема, крошки, страницы-заглушки
 2. ✅ D1 + Drizzle, таблица `posts`
 3. ✅ Конвертер `legacy/src/content/**/*.svx` → JSON (Tiptap/ProseMirror)
-4. Публичные страницы на данных из D1 с теми же URL, og-теги
+4. ✅ Публичные страницы на данных из D1 с теми же URL, og-теги
 5. Деплой на Cloudflare и переключение домена `sakalou.by`
 6. Админка (Cloudflare Access) и редактор Tiptap
 7. Фото в R2 вместо ImageKit

@@ -8,7 +8,7 @@ export { schema };
 export function useDb(event: H3Event) {
   const db = (event.context.cloudflare?.env as { DB?: AnyD1Database } | undefined)?.DB;
 
-  if (!db) throw createError({ statusCode: 500, statusMessage: 'D1-привязка DB недоступна' });
+  if (!db) throw createError({ statusCode: 500, message: 'D1-привязка DB недоступна' });
 
   return drizzle(db, { schema });
 }

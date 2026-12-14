@@ -4,6 +4,11 @@ definePageMeta({ validate: (route) => isCategory(route.params.category) });
 const category = useRoute().params.category as Category;
 const title = CATEGORY_NAMES[category];
 
+const { data: posts } = await useFetch('/api/posts', {
+  key: `posts-${category}`,
+  query: { category }
+});
+
 const crumbs = useBreadcrumbs([{ label: title }]);
 </script>
 
@@ -13,6 +18,8 @@ const crumbs = useBreadcrumbs([{ label: title }]);
 
     <section>
       <PageTitle class="mb-5">{{ title }}</PageTitle>
+
+      <PostGrid :posts="posts ?? []" />
     </section>
   </div>
 </template>
