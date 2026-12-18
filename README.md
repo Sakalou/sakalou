@@ -65,7 +65,11 @@ wrangler.jsonc       конфиг Cloudflare Workers
 
 ## Деплой
 
-Целевая схема: GitHub → Cloudflare Workers Builds, секреты хранятся в Cloudflare, миграции БД применяются отдельным шагом. Ручной деплой:
+После push в `nuxt` Cloudflare Workers Builds запускает `npm run build` и публикует Worker `sakalou` командой `npx wrangler --cwd .output deploy`. Проверить [временный сайт](https://sakalou.jekasokoloff.workers.dev) можно до переключения основного домена. Сборки остальных веток в Workers Builds отключены.
+
+Версия Node.js для сборки задаётся переменной `NODE_VERSION` в Cloudflare. При обновлении сверяйте её с `.node-version`. Секреты хранятся в Cloudflare. Миграции D1 применяются отдельно от деплоя.
+
+Для ручной публикации из корня проекта выполните обе команды.
 
 ```sh
 npm run build
