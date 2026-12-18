@@ -3,7 +3,7 @@ import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import { parse as parseYaml } from 'yaml';
-import type { Doc, DocNode, Mark, TextNode } from '../../shared/content/doc.ts';
+import type { Doc, DocNode, ElementNode, Mark, TextNode } from '../../shared/content/doc.ts';
 
 export interface Frontmatter {
   title: string;
@@ -92,7 +92,7 @@ function block(node: RootContent, name: string): DocNode[] {
 function element(
   type: 'paragraph' | 'heading' | 'listItem' | 'blockquote',
   content: DocNode[]
-): DocNode {
+): ElementNode {
   return content.length ? { type, content } : { type };
 }
 
@@ -190,6 +190,11 @@ function inline(nodes: PhrasingContent[], marks: Mark[], name: string): DocNode[
   const result = nodes.flatMap((node): DocNode[] => {
     switch (node.type) {
       case 'text':
+        if (/<(?:Image|Youtube)\b/.test(node.value)) {
+          throw new Error(
+            `${name}: компонент попал в текст. Проверьте пустые строки вокруг него и уберите пробелы внутри ratio и latlng.`
+          );
+        }
         return plainText(node.value, marks);
       case 'delete':
         return inline(node.children, [...marks, { type: 'strike' }], name);

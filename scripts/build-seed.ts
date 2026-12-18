@@ -2,18 +2,13 @@
  * Конвертирует legacy/src/content/{rides,blog}/*.svx в SQL для D1: `.data/seed.sql`.
  * Запуск: `npm run content:build`. Загрузка в локальную D1: `npm run content:seed`.
  */
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { DocNode } from '../shared/content/doc.ts';
-import { convertSvx } from './content/svx.ts';
+import { CATEGORIES } from '../shared/utils/category.ts';
+import { CONTENT_DIR, postStatement, readPost, STATEMENT_LIMIT } from './content/post.ts';
 
-const CONTENT_DIR = 'legacy/src/content';
 const OUT_FILE = '.data/seed.sql';
-/** Лимит D1 на длину одного SQL-запроса — 100 КБ. */
-const STATEMENT_LIMIT = 100_000;
-
-const sql = (value: string | null) =>
-  value === null ? 'NULL' : `'${value.replaceAll("'", "''")}'`;
 
 const counts = new Map<string, number>();
 const statements: string[] = [];
@@ -28,7 +23,7 @@ function countNodes(nodes: DocNode[] = []) {
   }
 }
 
-for (const category of ['rides', 'blog']) {
+for (const category of CATEGORIES) {
   const dir = join(CONTENT_DIR, category);
 
   for (const file of readdirSync(dir)
@@ -36,39 +31,11 @@ for (const category of ['rides', 'blog']) {
     .sort()) {
     const slug = basename(file, '.svx');
     const name = `${category}/${slug}`;
-    const {
-      meta,
-      doc,
-      warnings: postWarnings
-    } = convertSvx(readFileSync(join(dir, file), 'utf8'), name);
+    const post = readPost(category, slug);
+    warnings.push(...post.warnings);
+    countNodes(post.doc.content);
 
-    warnings.push(...postWarnings);
-    countNodes(doc.content);
-
-    const photos = doc.content.filter((node) => node.type === 'photo');
-
-    if (!photos.some((node) => node.attrs.file === meta.image)) {
-      warnings.push(`${name}: обложки ${meta.image} нет среди фото в тексте`);
-    }
-
-    const columns = {
-      category: sql(category),
-      slug: sql(slug),
-      title: sql(meta.title),
-      description: sql(meta.description),
-      date: sql(meta.date),
-      cover: sql(meta.image),
-      track_url: sql(meta.track ?? null),
-      status: sql('published'),
-      body: sql(JSON.stringify(doc))
-    };
-    const updates = Object.keys(columns)
-      .filter((column) => column !== 'category' && column !== 'slug')
-      .map((column) => `${column} = excluded.${column}`)
-      .concat('updated_at = unixepoch()');
-    const statement =
-      `INSERT INTO posts (${Object.keys(columns).join(', ')}) VALUES (${Object.values(columns).join(', ')}) ` +
-      `ON CONFLICT(category, slug) DO UPDATE SET ${updates.join(', ')};`;
+    const statement = postStatement(post, 'seed');
     const size = Buffer.byteLength(statement);
 
     if (size > largest.size) largest = { name, size };

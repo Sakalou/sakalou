@@ -9,7 +9,7 @@
 - [Nuxt 4](https://nuxt.com) (`app/` и `server/`), Vue 3, TypeScript
 - Nitro с пресетом `cloudflare_module` (Cloudflare Workers)
 - Tailwind CSS 4 и `@tailwindcss/typography`
-- Cloudflare D1 и Drizzle ORM (пока локально)
+- Cloudflare D1 и Drizzle ORM (локально и в Cloudflare)
 - Планируется: R2 для фото и GPX, Tiptap для текстов, MapLibre GL для карты, Cloudflare Access для админки
 
 ## Требования
@@ -26,18 +26,61 @@ npm run content:seed  # загрузить посты из legacy/
 npm run dev        # dev-сервер на http://localhost:3000
 ```
 
-| Команда                 | Что делает                                                                 |
-| ----------------------- | -------------------------------------------------------------------------- |
-| `npm run dev`           | dev-сервер (Node, с эмуляцией привязок Cloudflare)                         |
-| `npm run build`         | сборка в `.output/` под Cloudflare Workers                                 |
-| `npm run preview`       | запуск собранной версии                                                    |
-| `npm run check`         | проверка типов (`nuxt typecheck`)                                          |
-| `npm run lint`          | проверка форматирования (Prettier) и ESLint                                |
-| `npm run format`        | автоформатирование                                                         |
-| `npm run db:generate`   | сгенерировать SQL-миграцию из `server/db/schema.ts` (drizzle-kit)          |
-| `npm run db:migrate`    | применить миграции к локальной D1 (`wrangler d1 migrations apply --local`) |
-| `npm run content:build` | конвертировать `legacy/src/content/**/*.svx` в `.data/seed.sql`            |
-| `npm run content:seed`  | `content:build` и загрузка в локальную D1                                  |
+| Команда                                | Что делает                                                                 |
+| -------------------------------------- | -------------------------------------------------------------------------- |
+| `npm run dev`                          | dev-сервер (Node, с эмуляцией привязок Cloudflare)                         |
+| `npm run build`                        | сборка в `.output/` под Cloudflare Workers                                 |
+| `npm run preview`                      | запуск собранной версии                                                    |
+| `npm run check`                        | проверка типов (`nuxt typecheck`)                                          |
+| `npm run lint`                         | проверка форматирования (Prettier) и ESLint                                |
+| `npm run format`                       | автоформатирование                                                         |
+| `npm run db:generate`                  | сгенерировать SQL-миграцию из `server/db/schema.ts` (drizzle-kit)          |
+| `npm run db:migrate`                   | применить миграции к локальной D1 (`wrangler d1 migrations apply --local`) |
+| `npm run content:build`                | конвертировать `legacy/src/content/**/*.svx` в `.data/seed.sql`            |
+| `npm run content:publish -- blog/slug` | создать один пост локально, `--remote` для Cloudflare                      |
+| `npm run content:seed`                 | `content:build` и загрузка в локальную D1                                  |
+
+## Публикация одной статьи из .svx
+
+До появления админки создайте файл в `legacy/src/content/blog/` или `legacy/src/content/rides/`. Имя без расширения станет последним сегментом URL. Используйте строчные латинские буквы, цифры и дефисы. Например, для `legacy/src/content/rides/minsk-brest.svx` подготовьте фотографии в папке `rides/minsk-brest/` на ImageKit. Команда не загружает фотографии и не проверяет их доступность.
+
+```svx
+---
+title: Из Минска в Брест
+date: 2026-07-12
+description: Дорога через Мир и Несвиж
+image: road.webp
+---
+
+Выехал из Минска на рассвете.
+
+<Image file="road.webp" alt="Дорога вдоль поля на рассвете" ratio={[4,3]} />
+```
+
+Ставьте `<Image />` отдельным блоком, без пробелов внутри `ratio` и `latlng`. Для велоотчёта `date` — дата поездки. Ссылку на трек можно добавить в поле `track`. Координаты в `latlng` публичны. При необходимости исключите этот атрибут.
+
+Запускайте команды из корня проекта. Разделитель `--` после имени npm-скрипта передаёт флаги утилите.
+
+```sh
+# Только проверить файл, без обращения к D1
+npm run content:publish -- rides/minsk-brest --dry-run
+
+# Создать запись в локальной D1 и проверить /rides/minsk-brest через npm run dev
+npm run content:publish -- rides/minsk-brest
+
+# Обновить локальную версию после правок
+npm run content:publish -- rides/minsk-brest --update
+
+# Впервые опубликовать на Worker после авторизации Wrangler
+npm run content:publish -- rides/minsk-brest --remote
+
+# Заменить уже опубликованную версию на Worker
+npm run content:publish -- rides/minsk-brest --remote --update
+```
+
+Каждая команда читает текущий файл с диска. Создание не перезаписывает существующий пост. Флаг `--update` заменяет содержимое и метаданные только у опубликованной записи с той же парой категории и slug. Черновики защищены. Смена имени файла создаёт новый адрес, старая запись остаётся в базе.
+
+**Флаг `--remote` публикует сразу в удалённую D1.** Пока основной домен работает на GitHub Pages, результат доступен на [временном сайте](https://sakalou.jekasokoloff.workers.dev). После переключения домена публикацию увидят и на `sakalou.by`. Для обновления D1 деплой не требуется. Сохраняйте исходник в Git отдельно. Push в `nuxt` сам по себе не импортирует контент.
 
 ## Структура
 
@@ -54,7 +97,7 @@ public/              статика: favicon.svg, sprite.svg
 server/db/          схема Drizzle и запросы к D1
 server/api/         API: /api/posts, /api/posts/[category]/[slug]
 shared/content/     тип тела поста (ProseMirror JSON)
-scripts/            конвертер .svx → JSON и генерация seed
+scripts/            конвертер .svx → JSON, генерация seed и публикация отдельных постов
 migrations/         SQL-миграции D1
 legacy/              прежний SvelteKit-сайт и .svx-посты (источник для миграции контента)
 nuxt.config.ts       конфиг Nuxt и Nitro
