@@ -80,8 +80,8 @@ npx wrangler --cwd .output deploy
 2. ✅ D1 + Drizzle, таблица `posts`
 3. ✅ Конвертер `legacy/src/content/**/*.svx` → JSON (Tiptap/ProseMirror)
 4. ✅ Публичные страницы на данных из D1 с теми же URL, og-теги
-5. Деплой на Cloudflare и переключение домена `sakalou.by`
-6. Админка (Cloudflare Access) и редактор Tiptap
-7. Фото в R2 вместо ImageKit
+5. Деплой на Cloudflare с ImageKit, публикация отдельных `.svx` и переключение домена `sakalou.by`
+6. [Медиатека, перенос фотографий из ImageKit в R2 и загрузка альбомов](docs/photos.md)
+7. Редактор Tiptap в админке под Cloudflare Access
 8. GPX и карта
 9. Теги, поиск, блоки рекомендаций
