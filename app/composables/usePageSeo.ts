@@ -2,6 +2,8 @@ interface PageSeo {
   title: string;
   description: string;
   path: string;
+  socialTitle?: string;
+  socialDescription?: string;
   image?: string;
   article?: boolean;
 }
@@ -15,12 +17,12 @@ export function usePageSeo(page: PageSeo) {
     description: page.description,
     ogType: page.article ? 'article' : 'website',
     ogUrl: url,
-    ogTitle: page.title,
-    ogDescription: page.description,
+    ogTitle: page.socialTitle ?? page.title,
+    ogDescription: page.socialDescription ?? page.description,
     ogImage: page.image,
     twitterCard: page.image ? 'summary_large_image' : 'summary',
-    twitterTitle: page.title,
-    twitterDescription: page.description,
+    twitterTitle: page.socialTitle ?? page.title,
+    twitterDescription: page.socialDescription ?? page.description,
     twitterImage: page.image
   });
   return url;

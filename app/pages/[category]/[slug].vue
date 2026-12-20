@@ -22,8 +22,10 @@ const image = cover
   : photoUrl(category, slug, post.cover, 'w-1200,f-webp,q-70');
 const url = usePageSeo({
   path: `/${category}/${encodeURIComponent(slug)}`,
-  title: post.title,
-  description: post.description,
+  title: post.seoTitle ?? post.title,
+  description: post.seoDescription ?? post.description,
+  socialTitle: post.socialTitle ?? undefined,
+  socialDescription: post.socialDescription ?? undefined,
   image,
   article: true
 });

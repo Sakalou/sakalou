@@ -132,6 +132,11 @@ export const posts = sqliteTable(
     slug: text('slug').notNull(),
     title: text('title').notNull(),
     description: text('description').notNull(),
+    seoTitle: text('seo_title'),
+    seoDescription: text('seo_description'),
+    socialTitle: text('social_title'),
+    socialDescription: text('social_description'),
+    editorRevision: text('editor_revision'),
     /** Дата публикации, `YYYY-MM-DD`. */
     date: text('date').notNull(),
     /** Имя файла обложки внутри `{category}/{slug}/` на ImageKit. */

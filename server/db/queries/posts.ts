@@ -52,6 +52,10 @@ export async function findPublishedPostBySlug(db: Db, category: Category, slug: 
   const [post] = await db
     .select({
       ...previewColumns,
+      seoTitle: posts.seoTitle,
+      seoDescription: posts.seoDescription,
+      socialTitle: posts.socialTitle,
+      socialDescription: posts.socialDescription,
       trackUrl: posts.trackUrl,
       body: posts.body,
       showPhotoLocations: posts.showPhotoLocations

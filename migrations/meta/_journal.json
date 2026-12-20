@@ -15,6 +15,13 @@
       "when": 1797762598013,
       "tag": "0001_media_library",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797776531068,
+      "tag": "0002_post_editor",
+      "breakpoints": true
     }
   ]
 }
