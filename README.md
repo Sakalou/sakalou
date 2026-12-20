@@ -2,7 +2,7 @@
 
 Личный сайт-блог о велопоездках: <https://sakalou.by>.
 
-Сайт переезжает со SvelteKit (SSG, GitHub Pages) на **Nuxt 4 с SSR на Cloudflare Workers**. Работа ведётся в ветке `nuxt`; пока она не влита, на `main` остаётся старая версия.
+На основном домене работает **Nuxt 4 с SSR на Cloudflare Workers** из ветки `nuxt`. В `main` остаётся старая версия на SvelteKit.
 
 ## Стек
 
@@ -10,7 +10,8 @@
 - Nitro с пресетом `cloudflare_module` (Cloudflare Workers)
 - Tailwind CSS 4 и `@tailwindcss/typography`
 - Cloudflare D1 и Drizzle ORM (локально и в Cloudflare)
-- Планируется: R2 для фото и GPX, Tiptap для текстов, MapLibre GL для карты, Cloudflare Access для админки
+- Для медиатеки подготовлен Cloudflare R2. Текущие фото загружаются из ImageKit.
+- Планируется: Tiptap для текстов, MapLibre GL для карты, Cloudflare Access для админки
 
 ## Требования
 
@@ -80,7 +81,7 @@ npm run content:publish -- rides/minsk-brest --remote --update
 
 Каждая команда читает текущий файл с диска. Создание не перезаписывает существующий пост. Флаг `--update` заменяет содержимое и метаданные только у опубликованной записи с той же парой категории и slug. Черновики защищены. Смена имени файла создаёт новый адрес, старая запись остаётся в базе.
 
-**Флаг `--remote` публикует сразу в удалённую D1.** Пока основной домен работает на GitHub Pages, результат доступен на [временном сайте](https://sakalou.jekasokoloff.workers.dev). После переключения домена публикацию увидят и на `sakalou.by`. Для обновления D1 деплой не требуется. Сохраняйте исходник в Git отдельно. Push в `nuxt` сам по себе не импортирует контент.
+**Флаг `--remote` публикует сразу в удалённую D1.** Публикацию сразу увидят на `sakalou.by`. Для обновления D1 деплой не требуется. Сохраняйте исходник в Git отдельно. Push в `nuxt` сам по себе не импортирует контент.
 
 ## Структура
 
@@ -108,7 +109,9 @@ wrangler.jsonc       конфиг Cloudflare Workers
 
 ## Деплой
 
-После push в `nuxt` Cloudflare Workers Builds запускает `npm run build` и публикует Worker `sakalou` командой `npx wrangler --cwd .output deploy`. Проверить [временный сайт](https://sakalou.jekasokoloff.workers.dev) можно до переключения основного домена. Сборки остальных веток в Workers Builds отключены.
+**До первого push с этапом 6.2** примените [миграцию 0001](migrations/0001_media_library.sql) к рабочей D1 отдельным шагом. Запрос статьи читает новое поле `posts.show_photo_locations`. Команда `npm run db:migrate` работает только с локальной базой.
+
+После push в `nuxt` Cloudflare Workers Builds запускает `npm run build` и публикует Worker `sakalou` командой `npx wrangler --cwd .output deploy`. Этот же Worker доступен на [техническом домене](https://sakalou.jekasokoloff.workers.dev). Сборки остальных веток в Workers Builds отключены.
 
 Версия Node.js для сборки задаётся переменной `NODE_VERSION` в Cloudflare. При обновлении сверяйте её с `.node-version`. Секреты хранятся в Cloudflare. Миграции D1 применяются отдельно от деплоя.
 
@@ -119,7 +122,7 @@ npm run build
 npx wrangler --cwd .output deploy
 ```
 
-Пока `main` деплоится на GitHub Pages workflow `.github/workflows/deploy.yml`.
+GitHub Pages и его workflow отключены.
 
 ## План миграции
 
@@ -127,7 +130,7 @@ npx wrangler --cwd .output deploy
 2. ✅ D1 + Drizzle, таблица `posts`
 3. ✅ Конвертер `legacy/src/content/**/*.svx` → JSON (Tiptap/ProseMirror)
 4. ✅ Публичные страницы на данных из D1 с теми же URL, og-теги
-5. Деплой на Cloudflare с ImageKit, публикация отдельных `.svx` и переключение домена `sakalou.by`
+5. ✅ Деплой на Cloudflare с ImageKit, публикация отдельных `.svx` и переключение домена `sakalou.by`
 6. [Медиатека, перенос фотографий из ImageKit в R2 и загрузка альбомов](docs/photos.md)
 7. Редактор Tiptap в админке под Cloudflare Access
 8. GPX и карта
