@@ -33,7 +33,7 @@ npm run dev
 
 - `npm run lint` проверяет форматирование и ESLint, `npm run check` проверяет типы. `npm run build` собирает Worker, `npm run preview` запускает собранную версию.
 - После изменения [схемы](server/db/schema.ts) выполните `npm run db:generate`, проверьте SQL и примените его локально через `npm run db:migrate`. Миграции рабочей D1 выполняются отдельно. До выпуска зависимого кода сделайте резервную копию и примените совместимую миграцию.
-- Основная ветка GitHub — `nuxt`. Каждый push в неё запускает Workers Builds для Worker `sakalou` с командами `npm run build` и `npx wrangler --cwd .output deploy`. Секреты и NODE_VERSION задаются в Cloudflare. GitHub Pages отключён.
+- Основная ветка GitHub — `main`. Каждый push в неё запускает Workers Builds для Worker `sakalou` с командами `npm run build` и `npx wrangler --cwd .output deploy`. Секреты и NODE_VERSION задаются в Cloudflare. GitHub Pages отключён.
 - После деплоя проверьте результат Workers Builds для нужного коммита, главную, статью и API. Без сессии Access запросы к `/admin` и `/api/admin/posts` на основном домене должны отправлять на вход, на [техническом домене](https://sakalou.jekasokoloff.workers.dev) — возвращать 403.
 
 ## Документация
