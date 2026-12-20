@@ -15,7 +15,8 @@
     "db:migrate": "wrangler d1 migrations apply DB --local",
     "content:build": "node scripts/build-seed.ts",
     "content:publish": "node scripts/publish-post.ts",
-    "content:seed": "npm run content:build && wrangler d1 execute DB --local --file=.data/seed.sql"
+    "content:seed": "npm run content:build && wrangler d1 execute DB --local --file=.data/seed.sql",
+    "media:download": "node scripts/media/download.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
@@ -36,6 +37,7 @@
     "prettier-plugin-tailwindcss": "^0.8.1",
     "remark-gfm": "^4.0.1",
     "remark-parse": "^11.0.0",
+    "sharp": "^0.35.5",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
     "unified": "^11.0.5",

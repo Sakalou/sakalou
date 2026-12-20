@@ -53,6 +53,18 @@ npx wrangler r2 object delete sakalou-media/photos/p_demo/400.webp --local
 
 [Маршрут разработки](server/routes/media/[...path].dev.ts) принимает GET и HEAD только для ключей вида `photos/<id>/400.webp` или `photos/<id>/v2/400.webp`. Он не входит в production-сборку. В ней `mediaUrl(key)` использует `https://media.sakalou.by`. Для настройки адресов доступны `NUXT_PUBLIC_MEDIA_URL` и `NUXT_PUBLIC_IMAGE_KIT_URL`. Существующие статьи по-прежнему используют ImageKit.
 
+## Инвентаризация ImageKit
+
+[Скрипт скачивания](scripts/media/download.ts) запускается из корня проекта. По умолчанию список берётся из локальной D1. Здесь `--remote` выбирает рабочую D1 только для чтения. Файлы сохраняются локально в обоих режимах.
+
+```sh
+npm run media:download -- --remote --inventory-only  # обновить список по D1
+npm run media:download -- --remote                   # скачать недостающие WebP
+npm run media:download -- --remote --verify-only     # проверить локальные копии по журналу
+```
+
+Журнал и файлы общие для обоих источников D1. Запускайте по одной команде за раз. Фотографии могут содержать GPS. Храните `.data/imagekit/` вне Git и публичных каталогов. [Порядок сверки и ограничения](docs/photos.md#локальная-инвентаризация).
+
 ## Публикация одной статьи из .svx
 
 До появления админки создайте файл в `legacy/src/content/blog/` или `legacy/src/content/rides/`. Имя без расширения станет последним сегментом URL. Используйте строчные латинские буквы, цифры и дефисы. Например, для `legacy/src/content/rides/minsk-brest.svx` подготовьте фотографии в папке `rides/minsk-brest/` на ImageKit. Команда не загружает фотографии и не проверяет их доступность.
