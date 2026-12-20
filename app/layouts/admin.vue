@@ -1,5 +1,5 @@
 <script setup lang="ts">
-useSeoMeta({ robots: 'noindex,nofollow', title: 'Редакция' });
+useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Редакция' });
 </script>
 <template>
   <div class="studio min-h-screen bg-[#f6f7f4] text-[#202b27]">

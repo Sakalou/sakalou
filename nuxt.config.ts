@@ -18,6 +18,8 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       siteUrl: 'https://sakalou.by',
+      umamiWebsiteId: 'dbf71ddc-70f1-475c-9ce7-2570ff7deadc',
+      cloudflareBeaconToken: 'bdead58b51744fb7b451fe5367277c6f',
       imageKitUrl: 'https://ik.imagekit.io/sakalou',
       mediaUrl: 'https://media.sakalou.by'
     }
