@@ -76,6 +76,20 @@ npm run media:process -- --all                   # все публикации �
 
 Скрипт работает локально. При повторном запуске пропускает проверенные публикации. После успешного полного прохода сводка и список фотографий для проверки доступны в `.data/imagekit/processed/report.json`. [Формат и ограничения](docs/photos.md#обработка-imagekit).
 
+## Загрузка фотографий в R2
+
+```sh
+npm run media:upload -- rides/sakartvelo-day-10           # локальная проверка
+npm run media:upload -- rides/sakartvelo-day-10 --remote  # запись в публичный бакет
+npm run media:upload -- rides/sakartvelo-day-10 --verify  # чтение через media.sakalou.by
+
+npm run media:upload -- --all           # локальная проверка всего набора
+npm run media:upload -- --all --remote  # загрузка недостающих вариантов и проверка всех
+npm run media:upload -- --all --verify  # проверка всего набора через публичный домен
+```
+
+Запускайте после успешной обработки актуальной версии статьи. Только режим `--remote` требует авторизации Wrangler и пишет в R2. [Порядок проверки и повторного запуска](docs/photos.md#загрузка-в-r2).
+
 ## Публикация одной статьи из .svx
 
 До появления админки создайте файл в `legacy/src/content/blog/` или `legacy/src/content/rides/`. Имя без расширения станет последним сегментом URL. Используйте строчные латинские буквы, цифры и дефисы. Например, для `legacy/src/content/rides/minsk-brest.svx` подготовьте фотографии в папке `rides/minsk-brest/` на ImageKit. Команда не загружает фотографии и не проверяет их доступность.

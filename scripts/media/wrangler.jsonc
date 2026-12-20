@@ -1,0 +1,11 @@
+{
+  "name": "sakalou-media-import",
+  "compatibility_date": "2026-12-01",
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "sakalou-media",
+      "remote": true
+    }
+  ]
+}
