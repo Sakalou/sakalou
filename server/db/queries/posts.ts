@@ -1,3 +1,4 @@
+import { loadPhotos } from './photos';
 import { and, desc, eq } from 'drizzle-orm';
 
 import type { DocNode } from '../../../shared/content/doc';
@@ -10,11 +11,12 @@ const previewColumns = {
   title: posts.title,
   description: posts.description,
   date: posts.date,
-  cover: posts.cover
+  cover: posts.cover,
+  coverPhotoId: posts.coverPhotoId
 };
 
 /** Опубликованные посты, новые сверху. */
-export function listPublishedPosts(
+export async function listPublishedPosts(
   db: Db,
   { category, limit }: { category?: Category; limit?: number } = {}
 ) {
@@ -24,14 +26,25 @@ export function listPublishedPosts(
     .where(and(eq(posts.status, 'published'), category ? eq(posts.category, category) : undefined))
     .orderBy(desc(posts.date), desc(posts.id));
 
-  return limit ? query.limit(limit) : query;
+  const rows = await (limit ? query.limit(limit) : query);
+  const covers = await loadPhotos(
+    db,
+    new Set(rows.flatMap((row) => (row.coverPhotoId ? [row.coverPhotoId] : [])))
+  );
+  return rows.map((row) => ({
+    ...row,
+    coverPhoto: row.coverPhotoId ? covers[row.coverPhotoId] : undefined
+  }));
 }
 
 // У старых документов ImageKit координаты находятся в самом JSON, в том числе во вложенных блоках.
-function omitPhotoLocations(nodes: DocNode[]) {
+function collectPhotos(nodes: DocNode[], ids: Set<string>, visible: boolean) {
   for (const node of nodes) {
-    if (node.type === 'photo') delete node.attrs.latlng;
-    if ('content' in node && node.content) omitPhotoLocations(node.content);
+    if (node.type === 'photo') {
+      if ('photoId' in node.attrs) ids.add(node.attrs.photoId);
+      else if (!visible) delete node.attrs.latlng;
+    }
+    if ('content' in node && node.content) collectPhotos(node.content, ids, visible);
   }
 }
 
@@ -49,8 +62,10 @@ export async function findPublishedPostBySlug(db: Db, category: Category, slug: 
 
   if (!post) return undefined;
   const { showPhotoLocations, ...detail } = post;
-  if (!showPhotoLocations) omitPhotoLocations(detail.body.content);
-  return detail;
+  const ids = new Set<string>();
+  if (detail.coverPhotoId) ids.add(detail.coverPhotoId);
+  collectPhotos(detail.body.content, ids, showPhotoLocations);
+  return { ...detail, photos: await loadPhotos(db, ids, { showLocations: showPhotoLocations }) };
 }
 
 export function listPublishedPostUrls(db: Db) {

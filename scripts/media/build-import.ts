@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { globSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { DocNode, PhotoNode } from '../../shared/content/doc.ts';
+import type { DocNode, LegacyPhotoNode } from '../../shared/content/doc.ts';
 import { isCategory } from '../../shared/utils/category.ts';
 import { readPost, STATEMENT_LIMIT } from '../content/post.ts';
 
@@ -64,7 +64,7 @@ interface Photo {
   takenAt: string | null;
   location: [number, number] | null;
   exifGps: [number, number] | null;
-  refs: PhotoNode['attrs'][];
+  refs: LegacyPhotoNode['attrs'][];
   variants: Variant[];
 }
 const times = { explicit: 0, minsk: 0, prague: 0, curonian: 0, missing: 0 };
@@ -123,7 +123,7 @@ for (const file of globSync(root + '/*/*/manifest.json').sort((a, b) =>
   const members: Member[] = [];
   function visit(nodes: DocNode[]) {
     for (const n of nodes) {
-      if (n.type === 'photo') {
+      if (n.type === 'photo' && 'file' in n.attrs) {
         const p = byFile.get(data.post + '/' + n.attrs.file);
         assert(p);
         assert.deepEqual(p.refs, [n.attrs]);

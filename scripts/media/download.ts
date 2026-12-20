@@ -88,7 +88,16 @@ function inventory() {
     }
     function visit(nodes: DocNode[]) {
       for (const node of nodes) {
-        if (node.type === 'photo' && node.attrs.file) add(node.attrs.file, false);
+        if (node.type === 'photo') {
+          if ('file' in node.attrs) add(node.attrs.file, false);
+          else {
+            const { photoId } = node.attrs;
+            const original = previous.find((e) => e.photoId === photoId);
+            if (!original || !original.path.startsWith(category + '/' + slug + '/'))
+              throw Error('Нет исходного пути ImageKit для ' + node.attrs.photoId);
+            add(original.path.split('/').at(-1) ?? '', false);
+          }
+        }
         if ('content' in node && node.content) visit(node.content);
       }
     }

@@ -1,7 +1,56 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
-
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import type { PhotoMap } from '../../../shared/types/photo';
 import type { Db } from '../../utils/db';
-import { photos, postPhotoUsages, posts } from '../schema';
+import { photos, photoVariants, posts, postPhotoUsages } from '../schema';
+
+export async function loadPhotos(
+  db: Db,
+  ids: Set<string>,
+  context?: { showLocations: boolean }
+): Promise<PhotoMap> {
+  const result: PhotoMap = Object.create(null);
+  const keys = [...ids];
+  for (let i = 0; i < keys.length; i += 90) {
+    const rows = await db
+      .select({
+        id: photos.id,
+        alt: photos.alt,
+        width: photos.width,
+        height: photos.height,
+        thumbhash: photos.thumbhash,
+        takenAt: photos.takenAt,
+        lat: photos.lat,
+        lng: photos.lng,
+        visible: photos.locationVisible,
+        variant: {
+          storageKey: photoVariants.storageKey,
+          width: photoVariants.width,
+          height: photoVariants.height
+        }
+      })
+      .from(photos)
+      .innerJoin(photoVariants, eq(photos.id, photoVariants.photoId))
+      .where(and(inArray(photos.id, keys.slice(i, i + 90)), isNull(photos.deletedAt)))
+      .orderBy(photoVariants.width);
+    for (const { id, alt, width, height, thumbhash, takenAt, lat, lng, visible, variant } of rows) {
+      const photo = (result[id] ??= {
+        id,
+        alt,
+        width,
+        height,
+        thumbhash,
+        variants: [],
+        ...(context && takenAt ? { takenAt: takenAt.toISOString() } : {}),
+        ...(context?.showLocations && visible && lat !== null && lng !== null
+          ? { location: { lat, lng } }
+          : {})
+      });
+      photo.variants.push(variant);
+    }
+  }
+  for (const id of ids) if (!result[id]) console.warn('Missing published photo', id);
+  return result;
+}
 
 /** Фото из опубликованного текста. Обложка и галерея имеют собственные связи. */
 export function listPublishedPostPhotos(db: Db, postId: number) {

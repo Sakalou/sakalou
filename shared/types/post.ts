@@ -1,3 +1,4 @@
+import type { PublicPhoto, PhotoMap } from './photo';
 import type { Doc } from '../content/doc';
 
 /** Пост для лент и карточек: без тела. */
@@ -10,9 +11,12 @@ export interface PostPreview {
   date: string;
   /** Имя файла обложки внутри `{category}/{slug}/`. */
   cover: string;
+  coverPhotoId: string | null;
+  coverPhoto?: PublicPhoto;
 }
 
 export interface Post extends PostPreview {
   trackUrl: string | null;
   body: Doc;
+  photos: PhotoMap;
 }

@@ -13,7 +13,12 @@ defineProps<{ category: Category; posts: PostPreview[]; first?: boolean }>();
     <div class="-mx-4">
       <ul class="flex overflow-x-auto pl-4">
         <li v-for="(post, index) in posts" :key="post.slug" class="w-85 shrink-0 pr-4 lg:w-1/3">
-          <PostCard :post :priority="first && index === 0" :eager="first && index < 3" />
+          <PostCard
+            sizes="(min-width: 1056px) 331px, (min-width: 1024px) calc((100vw - 64px) / 3), 324px"
+            :post
+            :priority="first && index === 0"
+            :eager="first && index < 3"
+          />
         </li>
       </ul>
     </div>

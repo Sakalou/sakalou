@@ -3,7 +3,8 @@ import { parseArgs } from 'node:util';
 import { isCategory } from '../shared/utils/category.ts';
 import { postStatement, readPost, STATEMENT_LIMIT } from './content/post.ts';
 
-const usage = 'npm run content:publish -- <blog|rides>/<slug> [--update] [--remote] [--dry-run]';
+const usage =
+  'npm run content:publish -- <blog|rides>/<slug> [--update [--media]] [--remote] [--dry-run]';
 
 function execute(statement: string, remote: boolean): boolean {
   const args = [
@@ -37,11 +38,12 @@ function execute(statement: string, remote: boolean): boolean {
   return query.results.length === 1;
 }
 
-function main() {
+async function main() {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: {
       remote: { type: 'boolean', default: false },
+      media: { type: 'boolean' },
       update: { type: 'boolean', default: false },
       'dry-run': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' }
@@ -65,6 +67,8 @@ function main() {
     throw new Error(usage);
   }
 
+  if (values.media && !values.update)
+    throw Error('--media требует --update и уже импортированных фото');
   const post = readPost(category, slug);
   const { meta, doc, warnings } = post;
   const date = new Date(meta.date);
@@ -89,6 +93,21 @@ function main() {
   );
   console.log(`${meta.title} · ${meta.date} · обложка ${meta.image}`);
   for (const warning of warnings) console.warn(warning);
+  if (values.media) {
+    const { linkPhotos, saveMedia, findPost, withMediaDb } = await import('./media/switch.ts');
+    const name = category + '/' + slug;
+    if (values['dry-run']) {
+      const linked = linkPhotos(structuredClone(doc), name, meta.image);
+      console.log('Проверено ссылок на фотографии без записи:', linked.ids.length);
+      return;
+    }
+    await withMediaDb(values.remote, async (db) => {
+      const row = await findPost(db, name);
+      await saveMedia(db, row, post);
+    });
+    console.log('Статья обновлена с фотографиями из медиатеки.');
+    return;
+  }
   if (values['dry-run']) {
     console.log('Файл проверен без обращения к D1.');
     return;
@@ -97,7 +116,7 @@ function main() {
   if (!execute(statement, values.remote)) {
     throw new Error(
       values.update
-        ? 'Опубликованная запись не найдена. Черновики не обновляются.'
+        ? 'Нет опубликованной статьи ImageKit. Для статьи с R2 используйте --update --media.'
         : 'Запись уже существует. Для обновления опубликованной статьи добавьте --update.'
     );
   }
@@ -107,7 +126,7 @@ function main() {
 }
 
 try {
-  main();
+  await main();
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;

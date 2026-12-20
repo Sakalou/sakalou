@@ -10,7 +10,7 @@
 - Nitro с пресетом `cloudflare_module` (Cloudflare Workers)
 - Tailwind CSS 4 и `@tailwindcss/typography`
 - Cloudflare D1 и Drizzle ORM (локально и в Cloudflare)
-- Для медиатеки подготовлен Cloudflare R2. Текущие фото загружаются из ImageKit.
+- Cloudflare R2 для медиатеки и ImageKit для старого формата документов.
 - Планируется: Tiptap для текстов, MapLibre GL для карты, Cloudflare Access для админки
 
 ## Требования
@@ -51,7 +51,7 @@ curl -I http://localhost:3000/media/photos/p_demo/400.webp
 npx wrangler r2 object delete sakalou-media/photos/p_demo/400.webp --local
 ```
 
-[Маршрут разработки](server/routes/media/[...path].dev.ts) принимает GET и HEAD только для ключей вида `photos/<id>/400.webp` или `photos/<id>/v2/400.webp`. Он не входит в production-сборку. В ней `mediaUrl(key)` использует `https://media.sakalou.by`. Для настройки адресов доступны `NUXT_PUBLIC_MEDIA_URL` и `NUXT_PUBLIC_IMAGE_KIT_URL`. Существующие статьи по-прежнему используют ImageKit.
+[Маршрут разработки](server/routes/media/[...path].dev.ts) принимает GET и HEAD только для ключей вида `photos/<id>/400.webp` или `photos/<id>/v2/400.webp`. Он не входит в production-сборку. В ней `mediaUrl(key)` использует `https://media.sakalou.by`. Для настройки адресов доступны `NUXT_PUBLIC_MEDIA_URL` и `NUXT_PUBLIC_IMAGE_KIT_URL`. Выбор источника зависит от формата вставки и наличия cover_photo_id.
 
 ## Инвентаризация ImageKit
 
@@ -101,6 +101,18 @@ npx wrangler d1 execute DB --local --file=.data/imagekit/media.sql
 
 Команды предназначены для исходного набора из 40 публикаций. Для обычной разработки с ImageKit повторять импорт не требуется.
 
+## Переключение фотографий
+
+Для локального воспроизведения после импорта D1 нужны журналы и обработанные файлы в `.data/imagekit/`.
+
+```sh
+npm run media:upload -- --all --local            # заполнить локальную R2 и проверить содержимое
+npm run media:switch -- rides/sakartvelo-day-10  # только одна публикация в локальной D1
+npm run media:switch -- --all                    # оставшиеся статьи из журнала
+```
+
+[Перенос ссылок и порядок деплоя](docs/photos.md#переключение-публикаций). Для обычного запуска повторять команды не нужно. Если нет журналов, можно работать с локальным seed и старым форматом.
+
 ## Публикация одной статьи из .svx
 
 До появления админки создайте файл в `legacy/src/content/blog/` или `legacy/src/content/rides/`. Имя без расширения станет последним сегментом URL. Используйте строчные латинские буквы, цифры и дефисы. Например, для `legacy/src/content/rides/minsk-brest.svx` подготовьте фотографии в папке `rides/minsk-brest/` на ImageKit. Команда не загружает фотографии и не проверяет их доступность.
@@ -139,6 +151,8 @@ npm run content:publish -- rides/minsk-brest --remote
 npm run content:publish -- rides/minsk-brest --remote --update
 ```
 
+Для статьи, уже переведённой на R2, используйте `npm run content:publish -- rides/sakartvelo-day-10 --update --media`. Для рабочей D1 добавьте `--remote`. Вариант `--dry-run` проверяет пути по локальному журналу. Все используемые фото должны быть заранее импортированы. Подпись берётся из вставки, alt и координаты — из медиатеки. Обычный `--update` и повторный seed защищены от возврата переключённых статей на ImageKit.
+
 Каждая команда читает текущий файл с диска. Создание не перезаписывает существующий пост. Флаг `--update` заменяет содержимое и метаданные только у опубликованной записи с той же парой категории и slug. Черновики защищены. Смена имени файла создаёт новый адрес, старая запись остаётся в базе.
 
 **Флаг `--remote` публикует сразу в удалённую D1.** Публикацию сразу увидят на `sakalou.by`. Для обновления D1 деплой не требуется. Сохраняйте исходник в Git отдельно. Push в `nuxt` сам по себе не импортирует контент.
@@ -148,6 +162,7 @@ npm run content:publish -- rides/minsk-brest --remote --update
 ```
 app/                 Vue-приложение: страницы, компоненты, композаблы, стили
   assets/css/        main.css (Tailwind)
+  entities/photo/   адаптивные фотографии и выбор вариантов для SEO
   layouts/           default.vue (каркас сайта)
   components/        AppHeader, AppFooter, PageTitle, TextLink; general/ — тема, крошки;
                      post/ — Card, Grid, PreviewsSection, Article; doc/ — Renderer (JSON → Vue), Photo, Youtube
@@ -169,7 +184,7 @@ wrangler.jsonc       конфиг Cloudflare Workers
 
 ## Деплой
 
-**До первого push с этапом 6.2** примените [миграцию 0001](migrations/0001_media_library.sql) к рабочей D1 отдельным шагом. Запрос статьи читает новое поле `posts.show_photo_locations`. Команда `npm run db:migrate` работает только с локальной базой.
+[Миграция 0001](migrations/0001_media_library.sql) применена к рабочей D1 отдельным шагом. Запрос статьи читает новое поле `posts.show_photo_locations`. Команда `npm run db:migrate` работает только с локальной базой.
 
 После push в `nuxt` Cloudflare Workers Builds запускает `npm run build` и публикует Worker `sakalou` командой `npx wrangler --cwd .output deploy`. Этот же Worker доступен на [техническом домене](https://sakalou.jekasokoloff.workers.dev). Сборки остальных веток в Workers Builds отключены.
 

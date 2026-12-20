@@ -1,0 +1,14 @@
+{
+  "name": "sakalou-media-switch",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sakalou",
+      "database_id": "6ad54d60-bfbe-4a78-8abf-627353f48acd",
+      "migrations_dir": "migrations",
+      "remote": true
+    }
+  ]
+}

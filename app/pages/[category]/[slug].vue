@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getPhotoSrc } from '~/entities/photo';
 const { category, slug } = useRoute().params;
 if (!isCategory(category) || typeof slug !== 'string' || !slug) {
   throwPageError({ statusCode: 404 });
@@ -15,7 +16,10 @@ const crumbs = useBreadcrumbs([
   { label: post.title }
 ]);
 
-const image = photoUrl(category, slug, post.cover, 'w-1200,f-webp,q-70');
+const cover = post.coverPhotoId ? post.photos[post.coverPhotoId] : undefined;
+const image = cover
+  ? new URL(getPhotoSrc(cover, 1280), useRequestURL()).href
+  : photoUrl(category, slug, post.cover, 'w-1200,f-webp,q-70');
 const url = usePageSeo({
   path: `/${category}/${encodeURIComponent(slug)}`,
   title: post.title,

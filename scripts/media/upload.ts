@@ -9,11 +9,19 @@ import sharp from 'sharp';
 import { createStorage } from '../../server/storage/index.ts';
 
 const { values, positionals } = parseArgs({
-  options: { all: { type: 'boolean' }, remote: { type: 'boolean' }, verify: { type: 'boolean' } },
+  options: {
+    local: { type: 'boolean' },
+    all: { type: 'boolean' },
+    remote: { type: 'boolean' },
+    verify: { type: 'boolean' }
+  },
   allowPositionals: true
 });
 const root = '.data/imagekit/processed';
-if (positionals.length !== (values.all ? 0 : 1) || (values.remote && values.verify))
+if (
+  positionals.length !== (values.all ? 0 : 1) ||
+  [values.local, values.remote, values.verify].filter(Boolean).length > 1
+)
   throw Error('Укажите категорию и slug или --all, выберите один режим');
 type Source = {
   photoId: string;
@@ -137,15 +145,16 @@ if (values.all) {
   )
     throw Error('Расхождение со сводкой обработки');
 }
-if (values.remote || values.verify) {
-  const proxy = values.remote
-    ? await getPlatformProxy<{ MEDIA: R2Bucket }>({
-        configPath: 'scripts/media/wrangler.jsonc',
-        persist: false,
-        remoteBindings: true,
-        envFiles: []
-      })
-    : undefined;
+if (values.local || values.remote || values.verify) {
+  const proxy =
+    values.remote || values.local
+      ? await getPlatformProxy<{ MEDIA: R2Bucket }>({
+          configPath: values.local ? 'wrangler.jsonc' : 'scripts/media/wrangler.jsonc',
+          persist: !!values.local,
+          remoteBindings: !!values.remote,
+          envFiles: []
+        })
+      : undefined;
   const storage = proxy ? createStorage(proxy.env.MEDIA) : undefined;
 
   async function inventory() {
@@ -170,6 +179,20 @@ if (values.remote || values.verify) {
           try {
             if (storage && !created && !existing.has(v.key))
               created = await storage.put(v.key, checked(v), 'image/webp');
+            if (values.local && storage) {
+              const file = await storage.get(v.key);
+              if (!file) throw Error('Нет локального файла ' + v.key);
+              const reader = file.body.getReader();
+              const chunks: Uint8Array[] = [];
+              while (true) {
+                const part = await reader.read();
+                if (part.done) break;
+                chunks.push(part.value);
+              }
+              if (!Buffer.concat(chunks).equals(checked(v)))
+                throw Error('Ошибка локального R2 ' + v.key);
+              return { key: v.key, created };
+            }
             return { ...(await verify(v)), created };
           } catch (error) {
             if (attempt >= 3) throw error;
@@ -187,7 +210,11 @@ if (values.remote || values.verify) {
       if (results.length !== files.size) throw Error('Неполная проверка ' + post);
       const file = join(
         dir,
-        values.remote && results.some((r) => r.created) ? 'upload.json' : 'verify.json'
+        values.local
+          ? 'local.json'
+          : values.remote && results.some((r) => r.created)
+            ? 'upload.json'
+            : 'verify.json'
       );
       writeFileSync(
         file + '.tmp',

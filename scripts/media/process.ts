@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import exifr from 'exifr';
 import { rgbaToThumbHash } from 'thumbhash';
 import { convertSvx } from '../content/svx.ts';
-import type { DocNode, PhotoNode } from '../../shared/content/doc.ts';
+import type { DocNode, LegacyPhotoNode } from '../../shared/content/doc.ts';
 
 const target = process.argv[2];
 if (!target) throw Error('Укажите категорию и slug или --all');
@@ -96,10 +96,10 @@ async function processPost(post: string) {
     readFileSync('legacy/src/content/' + post + '.svx', 'utf8'),
     post
   );
-  const references = new Map<string, PhotoNode['attrs'][]>();
+  const references = new Map<string, LegacyPhotoNode['attrs'][]>();
   function collect(nodes: DocNode[]) {
     for (const node of nodes) {
-      if (node.type === 'photo') {
+      if (node.type === 'photo' && 'file' in node.attrs) {
         const path = post + '/' + node.attrs.file;
         references.set(path, [...(references.get(path) ?? []), node.attrs]);
       } else if ('content' in node && node.content) collect(node.content);

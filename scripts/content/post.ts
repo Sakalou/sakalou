@@ -12,7 +12,7 @@ export function readPost(category: Category, slug: string) {
   const post = convertSvx(source, name);
   const photos = post.doc.content.filter((node) => node.type === 'photo');
 
-  if (!photos.some((node) => node.attrs.file === post.meta.image)) {
+  if (!photos.some((node) => 'file' in node.attrs && node.attrs.file === post.meta.image)) {
     post.warnings.push(`${name}: обложки ${post.meta.image} нет среди фото в тексте`);
   }
 
@@ -39,7 +39,7 @@ export function postStatement(
   // Условие в самом UPDATE защищает черновики без отдельного запроса на чтение.
   if (mode === 'update') {
     const changes = Object.entries(fields).map(([key, value]) => `${key} = ${value}`);
-    return `UPDATE posts SET ${changes.join(', ')}, updated_at = unixepoch() WHERE category = ${sql(category)} AND slug = ${sql(slug)} AND status = 'published' RETURNING id;`;
+    return `UPDATE posts SET ${changes.join(', ')}, updated_at = unixepoch() WHERE category = ${sql(category)} AND slug = ${sql(slug)} AND status = 'published' AND cover_photo_id IS NULL RETURNING id;`;
   }
 
   const columns = { category: sql(category), slug: sql(slug), ...fields };
@@ -47,5 +47,8 @@ export function postStatement(
   if (mode === 'create') return insert + 'NOTHING RETURNING id;';
 
   const updates = Object.keys(fields).map((key) => `${key} = excluded.${key}`);
-  return insert + `UPDATE SET ${updates.join(', ')}, updated_at = unixepoch();`;
+  return (
+    insert +
+    `UPDATE SET ${updates.join(', ')}, updated_at = unixepoch() WHERE posts.cover_photo_id IS NULL;`
+  );
 }

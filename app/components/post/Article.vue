@@ -18,6 +18,11 @@ defineProps<{ post: Post }>();
       </a>
     </div>
 
-    <DocRenderer :doc="post.body" :category="post.category" :slug="post.slug" />
+    <DocRenderer
+      :photos="post.photos"
+      :doc="post.body"
+      :category="post.category"
+      :slug="post.slug"
+    />
   </article>
 </template>

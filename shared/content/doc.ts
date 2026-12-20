@@ -13,7 +13,7 @@ export interface TextNode {
   marks?: Mark[];
 }
 
-export interface PhotoNode {
+export interface LegacyPhotoNode {
   type: 'photo';
   attrs: {
     /** Имя файла внутри `{category}/{slug}/` на ImageKit; позже заменится на `photoId`. */
@@ -24,6 +24,12 @@ export interface PhotoNode {
     caption?: string;
   };
 }
+
+export interface MediaPhotoNode {
+  type: 'photo';
+  attrs: { photoId: string; caption?: string };
+}
+export type PhotoNode = LegacyPhotoNode | MediaPhotoNode;
 
 export interface YoutubeNode {
   type: 'youtube';

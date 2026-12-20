@@ -1,5 +1,11 @@
 <script setup lang="ts">
-const props = defineProps<{ post: PostPreview; priority?: boolean; eager?: boolean }>();
+import { Photo } from '~/entities/photo';
+const props = defineProps<{
+  post: PostPreview;
+  priority?: boolean;
+  eager?: boolean;
+  sizes: string;
+}>();
 
 const CARD_WIDTHS = [1440, 1080, 736, 368];
 
@@ -17,11 +23,22 @@ const srcset = computed(() =>
 
 <template>
   <NuxtLink :to="`/${post.category}/${post.slug}`" class="relative block dark:text-black">
+    <Photo
+      v-if="post.coverPhoto"
+      :photo="post.coverPhoto"
+      :sizes
+      fit="cover"
+      alt=""
+      class="aspect-4/3 w-full"
+      :loading="priority || eager ? 'eager' : 'lazy'"
+      :fetchpriority="priority ? 'high' : undefined"
+    />
     <img
+      v-else
       :src
       :srcset
-      sizes="(min-width: 600px) 368px, 100vw"
-      :alt="post.title"
+      :sizes
+      alt=""
       :loading="priority || eager ? 'eager' : 'lazy'"
       :fetchpriority="priority ? 'high' : undefined"
       decoding="async"

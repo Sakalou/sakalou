@@ -1,3 +1,4 @@
+import type { PhotoMap } from '#shared/types/photo';
 import type { VNodeChild } from 'vue';
 import { DocPhoto, DocYoutube, NuxtLink } from '#components';
 import type { Doc, DocNode, Mark } from '#shared/content/doc';
@@ -9,6 +10,7 @@ import type { Doc, DocNode, Mark } from '#shared/content/doc';
 export default defineComponent({
   name: 'DocRenderer',
   props: {
+    photos: { type: Object as PropType<PhotoMap>, required: true },
     doc: { type: Object as PropType<Doc>, required: true },
     category: { type: String as PropType<Category>, required: true },
     slug: { type: String, required: true }
@@ -51,16 +53,16 @@ export default defineComponent({
           case 'hardBreak':
             return h('br');
           case 'photo': {
+            const { attrs } = node;
+            const source =
+              'photoId' in attrs
+                ? props.photos[attrs.photoId]
+                : { ...attrs, category: props.category, slug: props.slug };
+            if (!source)
+              return h('p', { class: 'text-center' }, attrs.caption || 'Фотография недоступна');
             const eager = firstPhoto;
-
             firstPhoto = false;
-
-            return h(DocPhoto, {
-              ...node.attrs,
-              category: props.category,
-              slug: props.slug,
-              eager
-            });
+            return h(DocPhoto, { source, caption: attrs.caption, eager });
           }
           case 'youtube':
             return h(DocYoutube, node.attrs);
