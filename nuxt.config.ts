@@ -16,8 +16,13 @@ export default defineNuxtConfig({
     }
   },
   runtimeConfig: {
-    public: { siteUrl: 'https://sakalou.by', mediaUrl: 'https://ik.imagekit.io/sakalou' }
+    public: {
+      siteUrl: 'https://sakalou.by',
+      imageKitUrl: 'https://ik.imagekit.io/sakalou',
+      mediaUrl: 'https://media.sakalou.by'
+    }
   },
+  $development: { runtimeConfig: { public: { mediaUrl: '/media' } } },
   app: {
     head: {
       htmlAttrs: { lang: 'ru' },

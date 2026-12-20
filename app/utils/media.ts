@@ -1,8 +1,15 @@
-/** Адрес файла фото поста. Сейчас ImageKit; позже заменится на R2 (`mediaUrl` в runtimeConfig). */
-export function photoUrl(category: Category, slug: string, file: string, transform?: string) {
-  const { mediaUrl } = useRuntimeConfig().public;
+/** Ключ варианта из D1 не содержит имени бакета и начального слеша. */
+export function mediaUrl(storageKey: string) {
+  const { mediaUrl: base } = useRuntimeConfig().public;
 
-  return `${mediaUrl}/${category}/${slug}/${file}${transform ? `?tr=${transform}` : ''}`;
+  return `${base.replace(/\/$/, '')}/${storageKey.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+/** Старые документы хранят имя файла в папке публикации на ImageKit. */
+export function photoUrl(category: Category, slug: string, file: string, transform?: string) {
+  const { imageKitUrl } = useRuntimeConfig().public;
+
+  return `${imageKitUrl}/${category}/${slug}/${file}${transform ? `?tr=${transform}` : ''}`;
 }
 
 /** `srcset` из ширин: `w-720,f-webp,q-70 720w, …`. */

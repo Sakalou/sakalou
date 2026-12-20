@@ -41,6 +41,18 @@ npm run dev        # dev-сервер на http://localhost:3000
 | `npm run content:publish -- blog/slug` | создать один пост локально, `--remote` для Cloudflare                      |
 | `npm run content:seed`                 | `content:build` и загрузка в локальную D1                                  |
 
+## Локальная медиатека
+
+При `npm run dev` модуль `nitro-cloudflare-dev` читает [wrangler.jsonc](wrangler.jsonc). Привязка `MEDIA` использует локальный R2 в `.wrangler/state/v3`. Команды ниже выполняйте из корня проекта с собственным тестовым WebP и свободным ключом. CLI пишет напрямую в бакет, минуя проверку перезаписи приложения.
+
+```sh
+npx wrangler r2 object put sakalou-media/photos/p_demo/400.webp --local --file ./demo.webp --content-type image/webp
+curl -I http://localhost:3000/media/photos/p_demo/400.webp
+npx wrangler r2 object delete sakalou-media/photos/p_demo/400.webp --local
+```
+
+[Маршрут разработки](server/routes/media/[...path].dev.ts) принимает GET и HEAD только для ключей вида `photos/<id>/400.webp` или `photos/<id>/v2/400.webp`. Он не входит в production-сборку. В ней `mediaUrl(key)` использует `https://media.sakalou.by`. Для настройки адресов доступны `NUXT_PUBLIC_MEDIA_URL` и `NUXT_PUBLIC_IMAGE_KIT_URL`. Существующие статьи по-прежнему используют ImageKit.
+
 ## Публикация одной статьи из .svx
 
 До появления админки создайте файл в `legacy/src/content/blog/` или `legacy/src/content/rides/`. Имя без расширения станет последним сегментом URL. Используйте строчные латинские буквы, цифры и дефисы. Например, для `legacy/src/content/rides/minsk-brest.svx` подготовьте фотографии в папке `rides/minsk-brest/` на ImageKit. Команда не загружает фотографии и не проверяет их доступность.
