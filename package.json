@@ -18,7 +18,8 @@
     "content:seed": "npm run content:build && wrangler d1 execute DB --local --file=.data/seed.sql",
     "media:download": "node scripts/media/download.ts",
     "media:process": "node scripts/media/process.ts",
-    "media:upload": "node scripts/media/upload.ts"
+    "media:upload": "node scripts/media/upload.ts",
+    "media:build": "node scripts/media/build-import.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
