@@ -1,7 +1,8 @@
+import { createError } from 'h3';
 import { z } from 'zod';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../../utils/db';
-import { posts, postPhotoUsages } from '../../db/schema';
+import { posts, postVersions as versions, postPhotoUsages } from '../../db/schema';
 import { loadPhotos } from '../../db/queries/photos';
 import { photoIds, publicationError } from '../../../shared/admin/article';
 import type { DocNode } from '../../../shared/content/doc';
@@ -13,8 +14,11 @@ const link = z
   .regex(/^https?:\/\//i);
 const photoId = z.string().regex(/^p_[a-zA-Z0-9_-]{1,70}$/);
 const marks = z.union([
-  z.object({ type: z.enum(['bold', 'italic', 'code']) }),
-  z.object({ type: z.literal('link'), attrs: z.object({ href: link }) })
+  z.object({ type: z.enum(['bold', 'italic', 'strike', 'code']) }),
+  z.object({
+    type: z.literal('link'),
+    attrs: z.object({ href: z.union([link, z.string().regex(/^\/(rides|blog)\/[a-z0-9-]+$/)]) })
+  })
 ]);
 const inline = z.union([
   z.object({
@@ -39,6 +43,14 @@ const block: z.ZodType<DocNode> = z.lazy(() =>
     paragraph,
     heading,
     photo,
+    z.object({
+      type: z.literal('youtube'),
+      attrs: z.object({
+        id: z.string().regex(/^[a-zA-Z0-9_-]{11}$/),
+        title: z.string(),
+        horizontal: z.boolean()
+      })
+    }),
     z.object({ type: z.literal('horizontalRule') }),
     z.object({
       type: z.enum(['orderedList', 'bulletList', 'listItem', 'blockquote']),
@@ -57,7 +69,8 @@ const input = z.object({
     .string()
     .max(160)
     .regex(/^(?:[a-z0-9]+(?:-[a-z0-9]+)*)?$/),
-  title: title.min(1),
+  title,
+  creationId: z.uuid().optional(),
   date: z.iso.date(),
   description,
   seoTitle: title,
@@ -78,7 +91,7 @@ export async function saveArticle(db: Db, data: unknown) {
       statusCode: 422,
       message: 'Проверьте поля и формат документа: ' + parsed.error.issues[0]?.path.join('.')
     });
-  const { id, editorRevision, publish, ...form } = parsed.data;
+  const { id, editorRevision, publish, creationId, ...form } = parsed.data;
   const issue = publicationError(form);
   if (publish && issue) throw createError({ statusCode: 422, message: issue });
   const ids = photoIds(form.body);
@@ -87,57 +100,93 @@ export async function saveArticle(db: Db, data: unknown) {
   const available = await loadPhotos(db, all);
   if (Object.keys(available).length !== all.size)
     throw createError({ statusCode: 422, message: 'Одна из фотографий недоступна' });
-  const revision = crypto.randomUUID();
-  const status = publish ? 'published' : 'draft';
-  const values = {
-    ...form,
-    slug: form.slug || 'draft-' + revision,
-    trackUrl: form.trackUrl || null,
-    cover: '',
-    status,
-    editorRevision: revision,
-    updatedAt: new Date()
-  } as const;
-  if (id && !editorRevision)
-    throw createError({ statusCode: 409, message: 'Нет версии черновика' });
+  // Только INSERT может принять идентификатор первой попытки. При повторе
+  // уникальный индекс прервёт batch до любых изменений версий.
+  const initialKey = !id && !publish ? creationId : undefined;
+  const revision = initialKey ?? crypto.randomUUID();
+  const address = { category: form.category, slug: form.slug || 'draft-' + revision };
   const returning = {
     id: posts.id,
     slug: posts.slug,
     editorRevision: posts.editorRevision,
     status: posts.status
   };
+  if (id && !editorRevision) throw conflict();
   const write = id
     ? db
         .update(posts)
-        .set(values)
+        .set({
+          ...address,
+          editorRevision: revision,
+          updatedAt: new Date(),
+          ...(publish
+            ? {
+                status: 'published' as const,
+                firstPublishedAt: sql`case when status='draft' then unixepoch() else first_published_at end`
+              }
+            : {})
+        })
         .where(
           and(
             eq(posts.id, id),
-            eq(posts.status, 'draft'),
-            eq(posts.editorRevision, editorRevision ?? '')
+            eq(posts.editorRevision, editorRevision ?? ''),
+            sql`(status='draft' or (category=${address.category} and slug=${address.slug}))`
           )
         )
         .returning(returning)
-    : db.insert(posts).values(values).returning(returning);
-  // Уникальная ревизия связывает обе операции с успешной записью, включая первую вставку.
+    : db
+        .insert(posts)
+        .values({
+          ...address,
+          editorRevision: revision,
+          status: publish ? 'published' : 'draft',
+          firstPublishedAt: publish ? new Date() : null
+        })
+        .returning(returning);
+
+  // Все последующие записи зависят от успеха первой, в том числе очистка истории.
   const owner = sql`SELECT id FROM posts WHERE editor_revision=${revision}`;
+  const owned = sql`post_id IN (${owner})`;
+  const slot = publish ? 'current' : 'draft';
+  const clearDraft = db.delete(versions).where(and(owned, eq(versions.slot, 'draft')));
+  const rotate = [
+    db.delete(versions).where(and(owned, eq(versions.slot, 'previous'))),
+    db
+      .update(versions)
+      .set({ slot: 'previous' })
+      .where(and(owned, eq(versions.slot, 'current')))
+  ] as const;
+  const source = publish ? 'previous' : 'current';
+  const version = db.insert(versions).select(sql`
+    SELECT NULL,p.id,${slot},${publish ? sql`unixepoch()` : null},
+      ${form.title},${form.description},${form.seoTitle},${form.seoDescription},
+      ${form.socialTitle},${form.socialDescription},${form.date},coalesce(v.cover,''),
+      ${form.coverPhotoId},v.album_id,${Number(form.showPhotoLocations)},${form.trackUrl || null},${JSON.stringify(form.body)}
+    FROM (${owner}) p LEFT JOIN post_versions v ON v.post_id=p.id AND v.slot=${source}
+  `);
+  const usages = db.insert(postPhotoUsages).select(sql`
+    SELECT refs.value,v.id FROM post_versions v CROSS JOIN json_each(${JSON.stringify(ids)}) refs
+    WHERE v.post_id IN (${owner}) AND v.slot=${slot}`);
   try {
-    const [rows] = await db.batch([
-      write,
-      db.delete(postPhotoUsages).where(sql`post_id IN (${owner}) AND version='draft'`),
-      db
-        .insert(postPhotoUsages)
-        .select(
-          sql`SELECT refs.value,owner.id,${status} FROM (${owner}) AS owner CROSS JOIN json_each(${JSON.stringify(ids)}) AS refs`
-        )
-    ]);
-    if (!rows[0])
+    const [rows] = await db.batch([write, clearDraft, ...(publish ? rotate : []), version, usages]);
+    if (!rows[0]) throw conflict();
+    return { ...rows[0], replayed: false };
+  } catch (err) {
+    if (
+      initialKey &&
+      /UNIQUE constraint failed: posts/i.test(String(err) + ' ' + String((err as Error).cause))
+    ) {
+      const [existing] = await db
+        .select(returning)
+        .from(posts)
+        .where(and(eq(posts.editorRevision, initialKey), eq(posts.status, 'draft')));
+      if (existing) return { ...existing, replayed: true };
+    }
+    if (String((err as Error).cause).includes('photo in trash'))
       throw createError({
         statusCode: 409,
-        message: 'Черновик изменён в другой вкладке или уже опубликован.'
+        message: 'Фотография перемещена в корзину. Восстановите её перед сохранением.'
       });
-    return rows[0];
-  } catch (err) {
     if (
       /UNIQUE constraint failed: posts.category/i.test(
         String(err) + ' ' + String((err as Error).cause)
@@ -146,4 +195,69 @@ export async function saveArticle(db: Db, data: unknown) {
       throw createError({ statusCode: 409, message: 'Этот адрес уже занят.' });
     throw err;
   }
+}
+
+function conflict() {
+  return createError({
+    statusCode: 409,
+    data: { code: 'revision' },
+    message:
+      'Запись изменилась или её адрес уже закреплён. Проверьте актуальную версию в другой вкладке.'
+  });
+}
+
+const actionSchema = z.object({
+  id: z.number().int().positive(),
+  editorRevision: z.uuid(),
+  action: z.enum(['discard', 'restore', 'unpublish', 'republish'])
+});
+export async function changePublication(db: Db, data: unknown) {
+  const parsed = actionSchema.safeParse(data);
+  if (!parsed.success)
+    throw createError({ statusCode: 400, message: 'Проверьте действие и версию записи' });
+  const { id, editorRevision, action } = parsed.data;
+  const revision = crypto.randomUUID();
+  const draft = sql`exists(select 1 from post_versions where post_id=${id} and slot='draft')`;
+  const conditions = {
+    unpublish: eq(posts.status, 'published'),
+    republish: eq(posts.status, 'unpublished'),
+    discard: draft,
+    restore: sql`not ${draft} and exists(select 1 from post_versions where post_id=${id} and slot='previous')`
+  };
+  const write = db
+    .update(posts)
+    .set({
+      editorRevision: revision,
+      updatedAt: new Date(),
+      status:
+        action === 'unpublish' ? 'unpublished' : action === 'republish' ? 'published' : undefined
+    })
+    .where(
+      and(
+        eq(posts.id, id),
+        eq(posts.editorRevision, editorRevision),
+        sql`status!='draft'`,
+        conditions[action]
+      )
+    )
+    .returning({ id: posts.id });
+  const owned = sql`post_id in (select id from posts where editor_revision=${revision})`;
+  const [rows] = await db.batch([
+    write,
+    ...(action === 'discard'
+      ? [db.delete(versions).where(and(owned, eq(versions.slot, 'draft')))]
+      : action === 'restore'
+        ? [
+            db.insert(versions)
+              .select(sql`SELECT NULL,post_id,'draft',NULL,title,description,seo_title,seo_description,
+     social_title,social_description,date,cover,cover_photo_id,album_id,show_photo_locations,track_url,body
+     FROM post_versions WHERE ${owned} AND slot='previous'`),
+            db.insert(postPhotoUsages).select(sql`SELECT u.photo_id,d.id FROM post_photo_usages u
+     JOIN post_versions h ON h.id=u.version_id JOIN post_versions d ON d.post_id=h.post_id
+     WHERE h.slot='previous' AND d.slot='draft' AND h.post_id IN (SELECT id FROM posts WHERE editor_revision=${revision})`)
+          ]
+        : [])
+  ]);
+  if (!rows[0]) throw conflict();
+  return rows[0];
 }

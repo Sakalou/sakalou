@@ -130,14 +130,35 @@ export const posts = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     category: text('category', { enum: ['rides', 'blog'] }).notNull(),
     slug: text('slug').notNull(),
+    status: text('status', { enum: ['draft', 'published', 'unpublished'] }).notNull(),
+    editorRevision: text('editor_revision').notNull(),
+    firstPublishedAt: integer('first_published_at', { mode: 'timestamp' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt()
+  },
+  (t) => [
+    check('posts_status', sql`${t.status} in ('draft','published','unpublished')`),
+    uniqueIndex('posts_category_slug_idx').on(t.category, t.slug),
+    uniqueIndex('posts_revision_idx').on(t.editorRevision)
+  ]
+);
+
+export const postVersions = sqliteTable(
+  'post_versions',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    postId: integer('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    slot: text('slot', { enum: ['draft', 'current', 'previous'] }).notNull(),
+    publishedAt: integer('published_at', { mode: 'timestamp' }),
     title: text('title').notNull(),
     description: text('description').notNull(),
     seoTitle: text('seo_title'),
     seoDescription: text('seo_description'),
     socialTitle: text('social_title'),
     socialDescription: text('social_description'),
-    editorRevision: text('editor_revision'),
-    /** Дата публикации, `YYYY-MM-DD`. */
+    /** Дата статьи или поездки, `YYYY-MM-DD`. */
     date: text('date').notNull(),
     /** Имя файла обложки внутри `{category}/{slug}/` на ImageKit. */
     cover: text('cover').notNull(),
@@ -148,39 +169,31 @@ export const posts = sqliteTable(
       .notNull()
       .default(true),
     trackUrl: text('track_url'),
-    status: text('status', { enum: ['draft', 'published'] })
-      .notNull()
-      .default('published'),
     /** Тело поста: ProseMirror JSON (см. `shared/content/doc.ts`). */
-    body: text('body', { mode: 'json' }).$type<Doc>().notNull(),
-    createdAt: createdAt(),
-    updatedAt: updatedAt()
+    body: text('body', { mode: 'json' }).$type<Doc>().notNull()
   },
-  (table) => [
-    check('posts_show_photo_locations', sql`${table.showPhotoLocations} IN (0, 1)`),
-    index('posts_cover_idx').on(table.coverPhotoId),
-    index('posts_album_idx').on(table.albumId),
-    uniqueIndex('posts_category_slug_idx').on(table.category, table.slug),
-    index('posts_category_date_idx').on(table.category, table.date)
+  (t) => [
+    uniqueIndex('post_versions_slot_idx').on(t.postId, t.slot),
+    check('versions_slot', sql`${t.slot} in ('draft','current','previous')`),
+    check('versions_locations', sql`${t.showPhotoLocations} IN (0, 1)`),
+    index('versions_cover_idx').on(t.coverPhotoId),
+    index('versions_album_idx').on(t.albumId)
   ]
 );
 
-/** Одна ссылка на фотографию в каждой версии документа независимо от числа вставок. */
 export const postPhotoUsages = sqliteTable(
   'post_photo_usages',
   {
     photoId: text('photo_id')
       .notNull()
       .references(() => photos.id, { onDelete: 'restrict' }),
-    postId: integer('post_id')
+    versionId: integer('version_id')
       .notNull()
-      .references(() => posts.id, { onDelete: 'cascade' }),
-    version: text('version', { enum: ['published', 'draft'] }).notNull()
+      .references(() => postVersions.id, { onDelete: 'cascade' })
   },
   (t) => [
-    primaryKey({ columns: [t.photoId, t.postId, t.version] }),
-    check('post_photo_usages_version', sql`${t.version} IN ('published','draft')`),
-    index('post_photo_usages_post_idx').on(t.postId, t.version)
+    primaryKey({ columns: [t.photoId, t.versionId] }),
+    index('usages_version_idx').on(t.versionId)
   ]
 );
 

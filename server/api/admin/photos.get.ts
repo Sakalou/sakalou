@@ -1,22 +1,13 @@
-import { and, desc, isNull, like } from 'drizzle-orm';
-import { photos } from '../../db/schema';
-import { loadPhotos } from '../../db/queries/photos';
+import { z } from 'zod';
+import { listMedia } from '../../db/queries/media';
+const filter = z.object({
+  album: z.string().max(150).optional(),
+  view: z.enum(['all', 'unused', 'trash']).optional(),
+  q: z.string().trim().max(120).optional(),
+  limit: z.coerce.number().int().min(1).max(240).optional(),
+  offset: z.coerce.number().int().min(0).max(10000000).default(0)
+});
 export default defineEventHandler(async (event) => {
   await requireAdmin(event);
-  const db = getDb(event);
-  const { q, offset } = getQuery(event);
-  const rows = await db
-    .select({ id: photos.id })
-    .from(photos)
-    .where(
-      and(
-        isNull(photos.deletedAt),
-        q ? like(photos.alt, '%' + String(q).slice(0, 120) + '%') : undefined
-      )
-    )
-    .orderBy(desc(photos.createdAt), desc(photos.id))
-    .limit(24)
-    .offset(Math.max(0, Number(offset) || 0));
-  const map = await loadPhotos(db, new Set(rows.map((r) => r.id)));
-  return rows.flatMap((r) => map[r.id] ?? []);
+  return listMedia(getDb(event), await getValidatedQuery(event, filter.parse));
 });

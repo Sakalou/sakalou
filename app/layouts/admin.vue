@@ -5,7 +5,7 @@ useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Ред
   <div class="studio min-h-screen bg-[#f6f7f4] text-[#202b27]">
     <header class="border-b border-[#dde3de] bg-white">
       <div
-        class="mx-auto flex max-w-[1350px] items-center justify-between gap-5 px-5 py-4 md:px-10"
+        class="mx-auto flex max-w-[1350px] flex-wrap items-center justify-between gap-4 px-5 py-4 md:px-10"
       >
         <NuxtLink to="/admin" class="flex items-center gap-3 font-raleway text-xl font-bold"
           ><svg class="h-7 w-11" aria-hidden="true"><use href="/sprite.svg#hat" /></svg>Сакалоў
@@ -14,7 +14,17 @@ useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Ред
             >Редакция</span
           ></NuxtLink
         >
-        <a href="/" target="_blank" rel="noopener" class="text-sm font-medium">Открыть сайт ↗</a>
+        <nav aria-label="Редакция" class="flex flex-wrap gap-4 text-sm font-medium">
+          <NuxtLink to="/admin" exact-active-class="text-[#176149] underline underline-offset-4"
+            >Публикации</NuxtLink
+          >
+          <NuxtLink
+            to="/admin/media"
+            exact-active-class="text-[#176149] underline underline-offset-4"
+            >Медиатека</NuxtLink
+          >
+          <a href="/" target="_blank" rel="noopener">Открыть сайт ↗</a>
+        </nav>
       </div>
     </header>
     <main class="mx-auto max-w-[1350px] px-5 py-7 md:px-10 md:py-10"><slot /></main>

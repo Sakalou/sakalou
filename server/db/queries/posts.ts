@@ -3,16 +3,16 @@ import { and, desc, eq } from 'drizzle-orm';
 
 import type { DocNode } from '../../../shared/content/doc';
 import type { Db } from '../../utils/db';
-import { posts } from '../schema';
+import { posts, postVersions as v } from '../schema';
 
 const previewColumns = {
   category: posts.category,
   slug: posts.slug,
-  title: posts.title,
-  description: posts.description,
-  date: posts.date,
-  cover: posts.cover,
-  coverPhotoId: posts.coverPhotoId
+  title: v.title,
+  description: v.description,
+  date: v.date,
+  cover: v.cover,
+  coverPhotoId: v.coverPhotoId
 };
 
 /** Опубликованные посты, новые сверху. */
@@ -23,8 +23,9 @@ export async function listPublishedPosts(
   const query = db
     .select(previewColumns)
     .from(posts)
+    .innerJoin(v, and(eq(v.postId, posts.id), eq(v.slot, 'current')))
     .where(and(eq(posts.status, 'published'), category ? eq(posts.category, category) : undefined))
-    .orderBy(desc(posts.date), desc(posts.id));
+    .orderBy(desc(v.date), desc(posts.id));
 
   const rows = await (limit ? query.limit(limit) : query);
   const covers = await loadPhotos(
@@ -52,15 +53,16 @@ export async function findPublishedPostBySlug(db: Db, category: Category, slug: 
   const [post] = await db
     .select({
       ...previewColumns,
-      seoTitle: posts.seoTitle,
-      seoDescription: posts.seoDescription,
-      socialTitle: posts.socialTitle,
-      socialDescription: posts.socialDescription,
-      trackUrl: posts.trackUrl,
-      body: posts.body,
-      showPhotoLocations: posts.showPhotoLocations
+      seoTitle: v.seoTitle,
+      seoDescription: v.seoDescription,
+      socialTitle: v.socialTitle,
+      socialDescription: v.socialDescription,
+      trackUrl: v.trackUrl,
+      body: v.body,
+      showPhotoLocations: v.showPhotoLocations
     })
     .from(posts)
+    .innerJoin(v, and(eq(v.postId, posts.id), eq(v.slot, 'current')))
     .where(and(eq(posts.status, 'published'), eq(posts.category, category), eq(posts.slug, slug)))
     .limit(1);
 
@@ -76,6 +78,7 @@ export function listPublishedPostUrls(db: Db) {
   return db
     .select({ category: posts.category, slug: posts.slug })
     .from(posts)
+    .innerJoin(v, and(eq(v.postId, posts.id), eq(v.slot, 'current')))
     .where(eq(posts.status, 'published'))
     .orderBy(posts.category, posts.slug);
 }

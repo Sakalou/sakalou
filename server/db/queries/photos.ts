@@ -1,12 +1,13 @@
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, isNotNull, sql } from 'drizzle-orm';
 import type { PhotoMap } from '../../../shared/types/photo';
 import type { Db } from '../../utils/db';
-import { photos, photoVariants, posts, postPhotoUsages } from '../schema';
+import { photos, photoVariants, posts, postVersions, postPhotoUsages } from '../schema';
 
 export async function loadPhotos(
   db: Db,
   ids: Set<string>,
-  context?: { showLocations: boolean }
+  context?: { showLocations: boolean },
+  trashOnly = false
 ): Promise<PhotoMap> {
   const result: PhotoMap = Object.create(null);
   const keys = [...ids];
@@ -30,7 +31,12 @@ export async function loadPhotos(
       })
       .from(photos)
       .innerJoin(photoVariants, eq(photos.id, photoVariants.photoId))
-      .where(and(inArray(photos.id, keys.slice(i, i + 90)), isNull(photos.deletedAt)))
+      .where(
+        and(
+          inArray(photos.id, keys.slice(i, i + 90)),
+          trashOnly ? isNotNull(photos.deletedAt) : isNull(photos.deletedAt)
+        )
+      )
       .orderBy(photoVariants.width);
     for (const { id, alt, width, height, thumbhash, takenAt, lat, lng, visible, variant } of rows) {
       const photo = (result[id] ??= {
@@ -54,7 +60,7 @@ export async function loadPhotos(
 
 /** Фото из опубликованного текста. Обложка и галерея имеют собственные связи. */
 export function listPublishedPostPhotos(db: Db, postId: number) {
-  const visible = and(eq(posts.showPhotoLocations, true), eq(photos.locationVisible, true));
+  const visible = and(eq(postVersions.showPhotoLocations, true), eq(photos.locationVisible, true));
 
   return db
     .select({
@@ -67,13 +73,14 @@ export function listPublishedPostPhotos(db: Db, postId: number) {
       lng: sql<number | null>`case when ${visible} then ${photos.lng} end`
     })
     .from(postPhotoUsages)
-    .innerJoin(posts, eq(posts.id, postPhotoUsages.postId))
+    .innerJoin(postVersions, eq(postVersions.id, postPhotoUsages.versionId))
+    .innerJoin(posts, eq(posts.id, postVersions.postId))
     .innerJoin(photos, eq(photos.id, postPhotoUsages.photoId))
     .where(
       and(
         eq(posts.id, postId),
         eq(posts.status, 'published'),
-        eq(postPhotoUsages.version, 'published'),
+        eq(postVersions.slot, 'current'),
         isNull(photos.deletedAt)
       )
     );

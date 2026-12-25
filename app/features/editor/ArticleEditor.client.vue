@@ -3,14 +3,16 @@ import { EditorContent, useEditor, VueNodeViewRenderer } from '@tiptap/vue-3';
 import { Node, type JSONContent } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Photo } from '~/entities/photo';
-import { publicationError, type ArticleForm } from '#shared/admin/article';
+import { photoIds, publicationError, type ArticleForm } from '#shared/admin/article';
 import type { PhotoMap, PublicPhoto } from '#shared/types/photo';
 import type { Doc } from '#shared/content/doc';
 import EditorPhoto from './EditorPhoto.vue';
-import MediaPicker from './MediaPicker.vue';
+import { useAutosave } from './useAutosave';
+import MediaPicker, { type AlbumPosition } from './MediaPicker.vue';
 
 const route = useRoute();
-const router = useRouter();
+const listPath = useState('admin-list-path', () => '/admin');
+
 const form = reactive<ArticleForm>({
   category: 'blog',
   slug: '',
@@ -28,13 +30,76 @@ const form = reactive<ArticleForm>({
 });
 const photos = reactive<PhotoMap>({});
 const picker = ref<'cover' | 'body'>();
+const insertedPhotos = computed(() => new Set(photoIds(form.body)));
+// Настройка редактора не входит в форму и не запускает автосохранение.
+const lastAlbum = ref('');
+const positions = shallowRef<Record<string, AlbumPosition>>({});
+function rememberPosition(album: string, position: AlbumPosition) {
+  positions.value = { ...positions.value, [album]: position };
+}
+watch([positions, () => form.id], ([value, id]) => {
+  if (!id || !Object.keys(value).length) return;
+  try {
+    localStorage.setItem(albumKey(id) + ':positions', JSON.stringify(value));
+  } catch {
+    // Если браузер запретил запись, позиции остаются в памяти.
+  }
+});
+function albumKey(id: number) {
+  return 'sakalou:editor:album:' + id;
+}
+watch([lastAlbum, () => form.id], ([album, id]) => {
+  if (!id) return;
+  try {
+    if (album) localStorage.setItem(albumKey(id), album);
+    else localStorage.removeItem(albumKey(id));
+  } catch {
+    // При недоступном хранилище выбор остаётся в памяти редактора.
+  }
+});
 const cover = computed(() => (form.coverPhotoId ? photos[form.coverPhotoId] : undefined));
 const preview = ref(false);
 const busy = ref(false);
 const ready = ref(!route.query.draft);
-const dirty = ref(false);
+
+const status = ref<'published' | 'unpublished' | 'draft'>('draft');
+const locked = computed(() => status.value !== 'draft');
+const hasDraft = ref(false);
+const hasPrevious = ref(false);
+const confirmations = {
+  discard: 'Удалить сохранённые правки? Последняя публикация и её история сохранятся.',
+  restore: 'Скопировать предыдущую публикацию в черновик? На сайте ничего не изменится.',
+  unpublish:
+    'Снять статью с публикации? Она станет недоступна по ссылке. Текст и черновик сохранятся.',
+  republish: 'Вернуть на сайт последнюю опубликованную версию без правок из черновика?'
+};
+async function change(action: keyof typeof confirmations) {
+  if (dirty.value || busy.value || !window.confirm(`«${form.title}». ${confirmations[action]}`))
+    return;
+  busy.value = true;
+  try {
+    const result = await $fetch('/api/admin/posts', {
+      method: 'PATCH',
+      headers: { 'X-Editor': 'sakalou' },
+      body: { id: form.id, editorRevision: form.editorRevision, action },
+      retry: 0
+    });
+    if (!result?.id) throw Error();
+    window.location.reload();
+  } catch (e) {
+    error.value =
+      (e as { data?: { message?: string } }).data?.message ||
+      'Не удалось подтвердить действие. Обновите страницу.';
+    busy.value = false;
+  }
+}
 const error = ref('');
-const notice = ref('');
+const { dirty, saving, conflict, problem, savedAt, flush, published } = useAutosave(
+  form,
+  ready,
+  busy,
+  hasDraft
+);
 const seo = useTemplateRef('seo');
 const linkOpen = ref(false);
 const href = ref('');
@@ -55,7 +120,7 @@ const editor = useEditor({
     StarterKit.configure({
       heading: { levels: [2] },
       codeBlock: false,
-      strike: false,
+
       underline: false,
       link: {
         openOnClick: false,
@@ -64,7 +129,22 @@ const editor = useEditor({
         HTMLAttributes: { target: null, rel: null }
       }
     }),
-    photoNode
+    photoNode,
+    Node.create({
+      name: 'youtube',
+      group: 'block',
+      atom: true,
+      addAttributes: () => ({
+        id: { default: null },
+        title: { default: '' },
+        horizontal: { default: true }
+      }),
+      renderHTML: ({ node }) => [
+        'div',
+        { class: 'my-4 rounded border p-4' },
+        'YouTube · ' + node.attrs.title + ' (' + node.attrs.id + ')'
+      ]
+    })
   ],
   content: form.body as JSONContent,
   editorProps: {
@@ -84,42 +164,39 @@ const previewPost = computed<Post>(() => ({
   photos,
   trackUrl: form.trackUrl || null
 }));
-watch(
-  form,
-  () => {
-    if (ready.value) {
-      dirty.value = true;
-      notice.value = '';
-    }
-  },
-  { deep: true, flush: 'sync' }
-);
-function warn(e: BeforeUnloadEvent) {
-  if (dirty.value) {
-    e.preventDefault();
-    e.returnValue = true;
-  }
-}
-onBeforeRouteLeave(() => !dirty.value || window.confirm('Выйти без сохранения изменений?'));
 onMounted(async () => {
-  window.addEventListener('beforeunload', warn);
   if (!route.query.draft) return;
   try {
-    const { article, photos: loaded } = (await $fetch(
-      '/api/admin/posts/' + Number(route.query.draft)
-    )) as { article: ArticleForm; photos: PhotoMap };
+    const result = await $fetch(`/api/admin/posts/${Number(route.query.draft)}`);
+    const { article, photos: loaded } = result;
+    status.value = result.status;
+    hasDraft.value = result.hasDraft;
+    hasPrevious.value = result.hasPrevious;
     Object.assign(photos, loaded);
     for (const key of Object.keys(form) as (keyof ArticleForm)[])
       if (article[key] != null) Object.assign(form, { [key]: article[key] });
     form.id = article.id;
+    try {
+      lastAlbum.value = localStorage.getItem(albumKey(article.id)) ?? '';
+      const stored = localStorage.getItem(albumKey(article.id) + ':positions');
+      if (stored) positions.value = JSON.parse(stored) ?? {};
+    } catch {
+      // Повреждённая настройка не должна мешать открытию статьи.
+    }
     form.editorRevision = article.editorRevision;
-    editor.value?.commands.setContent(form.body as JSONContent, { emitUpdate: false });
+    if (
+      !editor.value?.commands.setContent(form.body as JSONContent, {
+        emitUpdate: false,
+        errorOnInvalidContent: true
+      })
+    )
+      throw Error();
     ready.value = true;
   } catch {
-    error.value = 'Черновик недоступен. Проверьте вход или вернитесь к списку.';
+    error.value = 'Не удалось открыть запись. Проверьте вход или вернитесь к списку.';
   }
 });
-onBeforeUnmount(() => window.removeEventListener('beforeunload', warn));
+
 function pick(photo: PublicPhoto) {
   photos[photo.id] = photo;
   if (picker.value === 'cover') form.coverPhotoId = photo.id;
@@ -133,7 +210,7 @@ function pick(photo: PublicPhoto) {
 }
 function applyLink() {
   if (!href.value) editor.value?.chain().focus().extendMarkRange('link').unsetLink().run();
-  else if (/^https?:\/\//i.test(href.value))
+  else if (/^https?:\/\//i.test(href.value) || /^\/(rides|blog)\/[a-z0-9-]+$/.test(href.value))
     editor.value?.chain().focus().extendMarkRange('link').setLink({ href: href.value }).run();
   else return;
   linkOpen.value = false;
@@ -142,44 +219,35 @@ function copySeo() {
   form.seoTitle = form.socialTitle = form.title;
   form.seoDescription = form.socialDescription = form.description;
 }
-async function save(publish: boolean) {
+async function publishArticle() {
+  if (saving.value || busy.value || conflict.value) return;
   error.value = '';
-  notice.value = '';
-  if (!form.title.trim()) {
-    error.value = 'Введите заголовок.';
-    return;
-  }
   if (!form.date || (form.slug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(form.slug))) {
     error.value = 'Проверьте дату и адрес статьи.';
     return;
   }
-  if (publish) {
-    const issue = publicationError(form);
-    if (issue) {
-      error.value = issue;
-      if (issue.startsWith('Заполните') && seo.value) seo.value.open = true;
-      return;
-    }
-    if (!window.confirm('Опубликовать на /' + form.category + '/' + form.slug + '?')) return;
+  const issue = publicationError(form);
+  if (issue) {
+    error.value = issue;
+    if (issue.startsWith('Заполните') && seo.value) seo.value.open = true;
+    return;
   }
+  const warning = hasPrevious.value
+    ? ' Предыдущая версия в истории будет заменена последней публикацией.'
+    : '';
+  if (!window.confirm('Опубликовать на /' + form.category + '/' + form.slug + '?' + warning))
+    return;
   busy.value = true;
   try {
     const res = await $fetch('/api/admin/posts', {
       method: 'POST',
       headers: { 'X-Editor': 'sakalou' },
-      body: { ...form, publish },
+      body: { ...form, publish: true },
       retry: 0
     });
     if (!res?.id) throw Error('Повторите вход');
-    form.id = res.id;
-    form.editorRevision = res.editorRevision ?? undefined;
-    dirty.value = false;
-    if (publish) {
-      await navigateTo('/' + form.category + '/' + res.slug, { external: true });
-      return;
-    }
-    await router.replace({ query: { draft: res.id } });
-    notice.value = 'Черновик сохранён';
+    published();
+    await navigateTo('/' + form.category + '/' + res.slug, { external: true });
   } catch (e) {
     const reason = (e as { data?: { message?: string } }).data?.message;
     error.value =
@@ -192,24 +260,88 @@ async function save(publish: boolean) {
 <template>
   <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
     <div>
-      <NuxtLink to="/admin" class="muted">← Публикации</NuxtLink>
+      <NuxtLink :to="listPath" class="muted">← Публикации</NuxtLink>
       <h1 class="mt-1 font-raleway text-2xl font-bold">
-        {{ preview ? 'Предпросмотр' : form.id ? 'Черновик' : 'Новая статья' }}
+        {{
+          preview
+            ? 'Предпросмотр'
+            : locked
+              ? status === 'published'
+                ? 'На сайте'
+                : 'Снято с публикации'
+              : form.id
+                ? 'Черновик'
+                : 'Новая статья'
+        }}
       </h1>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <span class="muted mr-2" aria-live="polite">{{
-        busy ? 'Сохранение…' : dirty ? 'Есть изменения' : notice
+        saving || busy
+          ? 'Сохранение…'
+          : dirty
+            ? 'Есть несохранённые изменения'
+            : savedAt
+              ? 'Сохранено в ' + savedAt
+              : ''
       }}</span>
       <button class="secondary" :disabled="!ready || busy" @click="preview = !preview">
         {{ preview ? 'Редактировать' : 'Предпросмотр' }}
       </button>
-      <button class="secondary" :disabled="busy || !ready" @click="save(false)">
+      <button
+        class="secondary"
+        :disabled="busy || saving || conflict || !ready || !dirty"
+        @click="flush()"
+      >
         Сохранить черновик
       </button>
-      <button class="action" :disabled="busy || !ready" @click="save(true)">Опубликовать</button>
+      <button
+        class="action"
+        :disabled="busy || saving || conflict || !ready || (locked && !dirty && !hasDraft)"
+        @click="publishArticle"
+      >
+        {{ locked ? 'Опубликовать изменения' : 'Опубликовать' }}
+      </button>
     </div>
   </div>
+  <section
+    v-if="ready && locked && !preview"
+    class="panel mb-5 flex flex-wrap items-center gap-3 p-4 text-sm"
+  >
+    <span v-if="hasDraft" class="text-amber-900">Есть неопубликованные изменения</span>
+    <a
+      v-if="status === 'published'"
+      :href="'/' + form.category + '/' + form.slug"
+      target="_blank"
+      rel="noopener"
+      class="text-[#176149]"
+      >Открыть на сайте ↗</a
+    >
+    <button v-if="hasDraft" class="secondary" :disabled="busy || dirty" @click="change('discard')">
+      Отменить правки
+    </button>
+    <button
+      v-else-if="hasPrevious"
+      class="secondary"
+      :disabled="busy || dirty"
+      @click="change('restore')"
+    >
+      Восстановить предыдущую версию в черновик
+    </button>
+    <button
+      v-if="status === 'published'"
+      class="secondary"
+      :disabled="busy || dirty"
+      @click="change('unpublish')"
+    >
+      Снять с публикации
+    </button>
+    <button v-else class="secondary" :disabled="busy || dirty" @click="change('republish')">
+      Вернуть последнюю публикацию
+    </button>
+    <span v-if="dirty" class="muted">Для управления версиями сначала сохраните изменения.</span>
+  </section>
+  <p v-if="problem" role="alert" class="error mb-4 rounded-lg bg-red-50 p-3">{{ problem }}</p>
   <p v-if="error" role="alert" class="error mb-4 rounded-lg bg-red-50 p-3">{{ error }}</p>
   <div v-if="ready && preview" class="mx-auto max-w-5xl"><PostArticle :post="previewPost" /></div>
   <div
@@ -275,8 +407,8 @@ async function save(publish: boolean) {
           ><input
             v-model="href"
             aria-label="Адрес ссылки"
-            type="url"
-            placeholder="https://" /></label
+            type="text"
+            placeholder="https:// или /rides/…" /></label
         ><button class="secondary">{{ href ? 'Применить' : 'Убрать ссылку' }}</button>
       </form>
       <EditorContent :editor="editor" class="editor-area" />
@@ -285,7 +417,7 @@ async function save(publish: boolean) {
       <div class="panel space-y-4 p-5">
         <h2 class="font-semibold">Параметры статьи</h2>
         <label class="field"
-          >Раздел<select v-model="form.category">
+          >Раздел<select v-model="form.category" :disabled="locked">
             <option value="blog">Блог</option>
             <option value="rides">Велоотчёты</option>
           </select></label
@@ -293,6 +425,7 @@ async function save(publish: boolean) {
         <label class="field"
           >Адрес<input
             v-model.trim="form.slug"
+            :readonly="locked"
             placeholder="minsk-brest"
             maxlength="160"
             autocapitalize="off"
@@ -354,7 +487,17 @@ async function save(publish: boolean) {
       </details>
     </aside>
   </div>
-  <MediaPicker v-if="picker" :cover="picker === 'cover'" @close="picker = undefined" @pick="pick" />
+  <MediaPicker
+    v-if="picker"
+    :initial-album="lastAlbum"
+    :positions="positions"
+    :inserted-photos="insertedPhotos"
+    :cover="picker === 'cover'"
+    @remember="rememberPosition"
+    @select-album="lastAlbum = $event"
+    @close="picker = undefined"
+    @pick="pick"
+  />
 </template>
 <style scoped>
 .tools button {
