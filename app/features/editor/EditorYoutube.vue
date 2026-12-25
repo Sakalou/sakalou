@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MediaDragHandle from './MediaDragHandle.vue';
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/vue-3';
 import type { YoutubeNode } from '#shared/content/doc';
 import YoutubeDialog from './YoutubeDialog.vue';
@@ -10,9 +11,10 @@ const editing = ref(false);
 
 <template>
   <NodeViewWrapper
-    class="not-prose my-5 rounded-lg border border-neutral-200 p-4 text-sm"
+    class="not-prose group relative my-5 rounded-lg border border-neutral-200 p-4 text-sm"
     contenteditable="false"
   >
+    <MediaDragHandle label="Перетащить видео" />
     <div class="muted">YouTube · {{ video.horizontal ? '16:9' : '9:16' }}</div>
     <a
       class="text-emerald-800 underline"

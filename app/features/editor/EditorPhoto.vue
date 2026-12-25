@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MediaDragHandle from './MediaDragHandle.vue';
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/vue-3';
 import { Photo } from '~/entities/photo';
 import type { PhotoMap } from '#shared/types/photo';
@@ -8,7 +9,8 @@ const photo = computed(
 );
 </script>
 <template>
-  <NodeViewWrapper class="not-prose my-5 text-center" contenteditable="false">
+  <NodeViewWrapper class="not-prose group relative my-5 text-center" contenteditable="false">
+    <MediaDragHandle label="Перетащить фотографию" />
     <Photo
       v-if="photo"
       :photo="photo"

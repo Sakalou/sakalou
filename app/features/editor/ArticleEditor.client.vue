@@ -153,6 +153,7 @@ const editor = useEditor({
     StarterKit.configure({
       heading: { levels: [2] },
       codeBlock: false,
+      dropcursor: { color: '#176149', width: 3 },
       underline: false,
       link: {
         openOnClick: false,
@@ -165,6 +166,7 @@ const editor = useEditor({
     photoNode,
     Node.create({
       name: 'youtube',
+      draggable: true,
       group: 'block',
       atom: true,
       addAttributes: () => ({
@@ -213,7 +215,7 @@ const editor = useEditor({
     ...clipboardProps(),
     attributes: {
       class:
-        'prose prose-lg max-w-none focus:outline-none min-h-[360px] py-5 prose-a:text-emerald-700',
+        'prose prose-lg max-w-none focus:outline-none min-h-[360px] py-5 sm:-mx-8 sm:px-8 prose-a:text-emerald-700',
       'aria-label': 'Текст статьи'
     }
   },
