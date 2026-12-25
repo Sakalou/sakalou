@@ -1,3 +1,4 @@
+import { youtubeId } from '../../../shared/content/youtube';
 import { createError } from 'h3';
 import { z } from 'zod';
 import { and, eq, sql } from 'drizzle-orm';
@@ -46,7 +47,7 @@ const block: z.ZodType<DocNode> = z.lazy(() =>
     z.object({
       type: z.literal('youtube'),
       attrs: z.object({
-        id: z.string().regex(/^[a-zA-Z0-9_-]{11}$/),
+        id: z.string().regex(youtubeId),
         title: z.string(),
         horizontal: z.boolean()
       })

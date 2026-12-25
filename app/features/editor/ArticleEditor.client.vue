@@ -6,6 +6,8 @@ import { Photo } from '~/entities/photo';
 import { photoIds, publicationError, type ArticleForm } from '#shared/admin/article';
 import type { PhotoMap, PublicPhoto } from '#shared/types/photo';
 import type { Doc } from '#shared/content/doc';
+import EditorYoutube from './EditorYoutube.vue';
+import YoutubeDialog from './YoutubeDialog.vue';
 import EditorPhoto from './EditorPhoto.vue';
 import { useAutosave } from './useAutosave';
 import MediaPicker, { type AlbumPosition } from './MediaPicker.vue';
@@ -102,6 +104,7 @@ const { dirty, saving, conflict, problem, savedAt, flush, published } = useAutos
 );
 const seo = useTemplateRef('seo');
 const linkOpen = ref(false);
+const youtubeOpen = ref(false);
 const href = ref('');
 const photoNode = Node.create({
   name: 'photo',
@@ -139,11 +142,10 @@ const editor = useEditor({
         title: { default: '' },
         horizontal: { default: true }
       }),
-      renderHTML: ({ node }) => [
-        'div',
-        { class: 'my-4 rounded border p-4' },
-        'YouTube · ' + node.attrs.title + ' (' + node.attrs.id + ')'
-      ]
+      renderHTML: ({ node }) => ['div', 'https://youtu.be/' + node.attrs.id],
+      addNodeView() {
+        return VueNodeViewRenderer(EditorYoutube);
+      }
     })
   ],
   content: form.body as JSONContent,
@@ -343,7 +345,9 @@ async function publishArticle() {
   </section>
   <p v-if="problem" role="alert" class="error mb-4 rounded-lg bg-red-50 p-3">{{ problem }}</p>
   <p v-if="error" role="alert" class="error mb-4 rounded-lg bg-red-50 p-3">{{ error }}</p>
-  <div v-if="ready && preview" class="mx-auto max-w-5xl"><PostArticle :post="previewPost" /></div>
+  <div v-if="ready && preview" class="-mx-1 md:-mx-6">
+    <div class="mx-auto max-w-5xl"><PostArticle :post="previewPost" /></div>
+  </div>
   <div
     v-show="ready && !preview"
     :inert="busy"
@@ -401,6 +405,7 @@ async function publishArticle() {
           Ссылка
         </button>
         <button class="text-[#176149]" @click="picker = 'body'">＋ Фото</button>
+        <button class="text-[#176149]" @click="youtubeOpen = true">＋ YouTube</button>
       </div>
       <form v-if="linkOpen" class="mt-3 flex gap-2" @submit.prevent="applyLink">
         <label class="field grow"
@@ -487,6 +492,11 @@ async function publishArticle() {
       </details>
     </aside>
   </div>
+  <YoutubeDialog
+    v-if="youtubeOpen"
+    @close="youtubeOpen = false"
+    @save="editor?.chain().focus().insertContent({ type: 'youtube', attrs: $event }).run()"
+  />
   <MediaPicker
     v-if="picker"
     :initial-album="lastAlbum"
