@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { EditorContent, useEditor, VueNodeViewRenderer } from '@tiptap/vue-3';
 import { Node, type JSONContent } from '@tiptap/core';
-import { AllSelection, TextSelection } from '@tiptap/pm/state';
+import { AllSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import { Photo } from '~/entities/photo';
 import { photoIds, publicationError, type ArticleForm } from '#shared/admin/article';
 import type { PhotoMap, PublicPhoto } from '#shared/types/photo';
 import type { Doc } from '#shared/content/doc';
+import { clipboardProps } from './clipboard';
+import { youtubeId } from '#shared/content/youtube';
 import LinkDialog from './LinkDialog.vue';
 import { isArticleLink } from '#shared/content/link';
 import EditorYoutube from './EditorYoutube.vue';
@@ -127,7 +129,21 @@ const photoNode = Node.create({
   draggable: true,
   addOptions: () => ({ photos }),
   addAttributes: () => ({ photoId: { default: null }, caption: { default: '' } }),
-  renderHTML: () => ['figure'],
+  parseHTML: () => [
+    {
+      tag: 'figure[data-photo-id]',
+      getAttrs: (el) => {
+        const photoId = el.dataset.photoId;
+        return photoId && Object.hasOwn(photos, photoId)
+          ? { photoId, caption: (el.dataset.caption ?? '').slice(0, 1000) }
+          : false;
+      }
+    }
+  ],
+  renderHTML: ({ node }) => [
+    'figure',
+    { 'data-photo-id': node.attrs.photoId, 'data-caption': node.attrs.caption }
+  ],
   addNodeView() {
     return VueNodeViewRenderer(EditorPhoto);
   }
@@ -137,7 +153,6 @@ const editor = useEditor({
     StarterKit.configure({
       heading: { levels: [2] },
       codeBlock: false,
-
       underline: false,
       link: {
         openOnClick: false,
@@ -157,7 +172,26 @@ const editor = useEditor({
         title: { default: '' },
         horizontal: { default: true }
       }),
-      renderHTML: ({ node }) => ['div', 'https://youtu.be/' + node.attrs.id],
+      parseHTML: () => [
+        {
+          tag: 'div[data-youtube-id]',
+          getAttrs: (el) => {
+            const id = el.dataset.youtubeId;
+            return id && youtubeId.test(id)
+              ? { id, title: el.dataset.title ?? '', horizontal: el.dataset.horizontal !== 'false' }
+              : false;
+          }
+        }
+      ],
+      renderHTML: ({ node }) => [
+        'div',
+        {
+          'data-youtube-id': node.attrs.id,
+          'data-title': node.attrs.title,
+          'data-horizontal': String(node.attrs.horizontal)
+        },
+        'https://youtu.be/' + node.attrs.id
+      ],
       addNodeView() {
         return VueNodeViewRenderer(EditorYoutube);
       }
@@ -176,20 +210,7 @@ const editor = useEditor({
       openLink();
       return true;
     },
-    handlePaste(view, event) {
-      const selection = view.state.selection;
-      const href = event.clipboardData?.getData('text/plain').trim();
-      if (
-        !(selection instanceof TextSelection) ||
-        selection.empty ||
-        !selection.$from.sameParent(selection.$to) ||
-        !href ||
-        !isArticleLink(href) ||
-        editor.value?.isActive('code')
-      )
-        return false;
-      return editor.value?.commands.setLink({ href, target: '_blank' }) ?? false;
-    },
+    ...clipboardProps(),
     attributes: {
       class:
         'prose prose-lg max-w-none focus:outline-none min-h-[360px] py-5 prose-a:text-emerald-700',
@@ -203,6 +224,19 @@ const editor = useEditor({
     form.body = editor.getJSON() as Doc;
   }
 });
+function clearFormatting() {
+  const instance = editor.value;
+  if (!instance) return;
+  const { empty, $from } = instance.state.selection;
+  const chain = instance.chain().focus();
+  if (empty && $from.parent.isTextblock) {
+    chain.setTextSelection({ from: $from.start(), to: $from.end() });
+  }
+  chain.unsetBold().unsetItalic().unsetStrike().unsetCode();
+  if (empty && $from.parent.isTextblock) chain.setTextSelection($from.pos);
+  chain.clearNodes().run();
+}
+
 // У старых ссылок нет target. Явный null сохраняет прежнее поведение при загрузке в Tiptap.
 function prepareLinks(nodes: Doc['content']) {
   for (const node of nodes) {
@@ -440,10 +474,50 @@ async function publishArticle() {
         >
           <i>К</i>
         </button>
-        <button title="Список" @click="editor.chain().focus().toggleBulletList().run()">
+        <button
+          title="Зачёркнутый"
+          :aria-pressed="editor.isActive('strike')"
+          @click="editor.chain().focus().toggleStrike().run()"
+        >
+          <s>З</s>
+        </button>
+        <button
+          title="Строчный код"
+          :aria-pressed="editor.isActive('code')"
+          @click="editor.chain().focus().toggleCode().run()"
+        >
+          &lt;/&gt;
+        </button>
+        <button
+          title="Маркированный список"
+          :aria-pressed="editor.isActive('bulletList')"
+          @click="editor.chain().focus().toggleBulletList().run()"
+        >
           • Список
         </button>
-        <button title="Цитата" @click="editor.chain().focus().toggleBlockquote().run()">❝</button>
+        <button
+          title="Нумерованный список"
+          :aria-pressed="editor.isActive('orderedList')"
+          @click="editor.chain().focus().toggleOrderedList().run()"
+        >
+          1. Список
+        </button>
+        <button
+          title="Цитата"
+          :aria-pressed="editor.isActive('blockquote')"
+          @click="editor.chain().focus().toggleBlockquote().run()"
+        >
+          ❝
+        </button>
+        <button
+          title="Горизонтальный разделитель"
+          @click="editor.chain().focus().setHorizontalRule().run()"
+        >
+          ―
+        </button>
+        <button title="Сбросить форматирование, сохранив ссылки" @click="clearFormatting">
+          Сбросить формат
+        </button>
         <button
           title="Ссылка (Ctrl/⌘ + K)"
           :aria-pressed="editor.isActive('link')"
