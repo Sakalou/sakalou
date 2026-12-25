@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { EditorContent, useEditor, VueNodeViewRenderer } from '@tiptap/vue-3';
 import { Node, type JSONContent } from '@tiptap/core';
+import { AllSelection, TextSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import { Photo } from '~/entities/photo';
 import { photoIds, publicationError, type ArticleForm } from '#shared/admin/article';
 import type { PhotoMap, PublicPhoto } from '#shared/types/photo';
 import type { Doc } from '#shared/content/doc';
+import LinkDialog from './LinkDialog.vue';
+import { isArticleLink } from '#shared/content/link';
 import EditorYoutube from './EditorYoutube.vue';
 import YoutubeDialog from './YoutubeDialog.vue';
 import EditorPhoto from './EditorPhoto.vue';
@@ -105,7 +108,18 @@ const { dirty, saving, conflict, problem, savedAt, flush, published } = useAutos
 const seo = useTemplateRef('seo');
 const linkOpen = ref(false);
 const youtubeOpen = ref(false);
-const href = ref('');
+const linkHint = ref(false);
+function openLink() {
+  const instance = editor.value;
+  if (!instance) return;
+  const { selection, doc } = instance.state;
+  if (selection instanceof AllSelection && doc.childCount === 1 && doc.firstChild?.isTextblock) {
+    instance.commands.setTextSelection({ from: 1, to: doc.content.size - 1 });
+  }
+  const { $from, $to } = instance.state.selection;
+  linkHint.value = !$from.parent.isTextblock || !$from.sameParent($to) || instance.isActive('code');
+  linkOpen.value = !linkHint.value;
+}
 const photoNode = Node.create({
   name: 'photo',
   group: 'block',
@@ -129,7 +143,8 @@ const editor = useEditor({
         openOnClick: false,
         autolink: false,
         linkOnPaste: false,
-        HTMLAttributes: { target: null, rel: null }
+        isAllowedUri: isArticleLink,
+        HTMLAttributes: { target: '_blank', rel: 'noopener' }
       }
     }),
     photoNode,
@@ -150,16 +165,55 @@ const editor = useEditor({
   ],
   content: form.body as JSONContent,
   editorProps: {
+    handleKeyDown(_view, event) {
+      if (
+        !(event.metaKey || event.ctrlKey) ||
+        event.altKey ||
+        event.shiftKey ||
+        event.code !== 'KeyK'
+      )
+        return false;
+      openLink();
+      return true;
+    },
+    handlePaste(view, event) {
+      const selection = view.state.selection;
+      const href = event.clipboardData?.getData('text/plain').trim();
+      if (
+        !(selection instanceof TextSelection) ||
+        selection.empty ||
+        !selection.$from.sameParent(selection.$to) ||
+        !href ||
+        !isArticleLink(href) ||
+        editor.value?.isActive('code')
+      )
+        return false;
+      return editor.value?.commands.setLink({ href, target: '_blank' }) ?? false;
+    },
     attributes: {
       class:
         'prose prose-lg max-w-none focus:outline-none min-h-[360px] py-5 prose-a:text-emerald-700',
       'aria-label': 'Текст статьи'
     }
   },
+  onSelectionUpdate: () => {
+    linkHint.value = false;
+  },
   onUpdate: ({ editor }) => {
     form.body = editor.getJSON() as Doc;
   }
 });
+// У старых ссылок нет target. Явный null сохраняет прежнее поведение при загрузке в Tiptap.
+function prepareLinks(nodes: Doc['content']) {
+  for (const node of nodes) {
+    if (node.type === 'text') {
+      for (const mark of node.marks ?? []) {
+        if (mark.type === 'link') mark.attrs.target ??= null;
+      }
+    } else if ('content' in node && node.content) prepareLinks(node.content);
+  }
+}
+
 const previewPost = computed<Post>(() => ({
   ...form,
   cover: '',
@@ -186,6 +240,7 @@ onMounted(async () => {
       // Повреждённая настройка не должна мешать открытию статьи.
     }
     form.editorRevision = article.editorRevision;
+    prepareLinks(form.body.content);
     if (
       !editor.value?.commands.setContent(form.body as JSONContent, {
         emitUpdate: false,
@@ -209,13 +264,6 @@ function pick(photo: PublicPhoto) {
       .insertContent({ type: 'photo', attrs: { photoId: photo.id, caption: '' } })
       .run();
   picker.value = undefined;
-}
-function applyLink() {
-  if (!href.value) editor.value?.chain().focus().extendMarkRange('link').unsetLink().run();
-  else if (/^https?:\/\//i.test(href.value) || /^\/(rides|blog)\/[a-z0-9-]+$/.test(href.value))
-    editor.value?.chain().focus().extendMarkRange('link').setLink({ href: href.value }).run();
-  else return;
-  linkOpen.value = false;
 }
 function copySeo() {
   form.seoTitle = form.socialTitle = form.title;
@@ -397,25 +445,18 @@ async function publishArticle() {
         </button>
         <button title="Цитата" @click="editor.chain().focus().toggleBlockquote().run()">❝</button>
         <button
-          @click="
-            href = editor.getAttributes('link').href ?? '';
-            linkOpen = !linkOpen;
-          "
+          title="Ссылка (Ctrl/⌘ + K)"
+          :aria-pressed="editor.isActive('link')"
+          @click="openLink"
         >
           Ссылка
         </button>
         <button class="text-[#176149]" @click="picker = 'body'">＋ Фото</button>
         <button class="text-[#176149]" @click="youtubeOpen = true">＋ YouTube</button>
+        <p v-if="linkHint" role="alert" class="error w-full">
+          Поставьте курсор в текст или выделите слова внутри одного абзаца без кода.
+        </p>
       </div>
-      <form v-if="linkOpen" class="mt-3 flex gap-2" @submit.prevent="applyLink">
-        <label class="field grow"
-          ><input
-            v-model="href"
-            aria-label="Адрес ссылки"
-            type="text"
-            placeholder="https:// или /rides/…" /></label
-        ><button class="secondary">{{ href ? 'Применить' : 'Убрать ссылку' }}</button>
-      </form>
       <EditorContent :editor="editor" class="editor-area" />
     </section>
     <aside class="grid min-w-0 gap-4">
@@ -492,6 +533,14 @@ async function publishArticle() {
       </details>
     </aside>
   </div>
+  <LinkDialog
+    v-if="linkOpen && editor"
+    :editor="editor"
+    @close="
+      linkOpen = false;
+      editor.commands.focus();
+    "
+  />
   <YoutubeDialog
     v-if="youtubeOpen"
     @close="youtubeOpen = false"

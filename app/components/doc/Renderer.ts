@@ -19,7 +19,11 @@ export default defineComponent({
     const MARK_TAGS = { bold: 'strong', italic: 'em', strike: 'del', code: 'code' } as const;
 
     function wrap(child: VNodeChild, mark: Mark): VNodeChild {
-      if (mark.type === 'link') return h(NuxtLink, { to: mark.attrs.href }, () => child);
+      if (mark.type === 'link') {
+        const { href, target } = mark.attrs;
+        const attrs = target === '_blank' ? { target, rel: 'noopener' } : {};
+        return h(NuxtLink, { to: href, ...attrs }, () => child);
+      }
 
       return h(MARK_TAGS[mark.type], [child]);
     }

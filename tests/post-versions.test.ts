@@ -73,7 +73,17 @@ test('Миграция, изоляция черновика и одна пред
   assert.equal(empty.title, '');
   assert.equal(empty.slug, '');
   await assert.rejects(saveArticle(db, { ...empty, publish: true }), { statusCode: 422 });
-  await saveArticle(db, { ...first, title: 'Вторая', publish: false });
+  const links = {
+    type: 'paragraph',
+    content: ['_blank', null].map((target) => ({
+      type: 'text',
+      text: target ? 'Новая вкладка' : 'Текущая вкладка',
+      marks: [{ type: 'link', attrs: { href: '/blog/test', target } }]
+    }))
+  };
+  const body = { ...first.body, content: [...first.body.content, links] };
+  await saveArticle(db, { ...first, body, title: 'Вторая', publish: false });
+  assert.deepEqual((await read()).body.content.at(-1), links);
   await assert.rejects(saveArticle(db, { ...first, publish: true }), { statusCode: 409 });
   assert.equal((await publicPost())?.title, 'Первая');
   await act('unpublish');
@@ -86,6 +96,7 @@ test('Миграция, изоляция черновика и одна пред
     statusCode: 409
   });
   await saveArticle(db, { ...(await read()), publish: true });
+  assert.deepEqual((await publicPost())?.body.content.at(-1), links);
   await saveArticle(db, { ...(await read()), title: 'Третья', publish: true });
   await act('restore');
   assert.equal((await read()).title, 'Вторая');

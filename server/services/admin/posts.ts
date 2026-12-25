@@ -1,3 +1,4 @@
+import { isArticleLink } from '../../../shared/content/link';
 import { youtubeId } from '../../../shared/content/youtube';
 import { createError } from 'h3';
 import { z } from 'zod';
@@ -18,7 +19,13 @@ const marks = z.union([
   z.object({ type: z.enum(['bold', 'italic', 'strike', 'code']) }),
   z.object({
     type: z.literal('link'),
-    attrs: z.object({ href: z.union([link, z.string().regex(/^\/(rides|blog)\/[a-z0-9-]+$/)]) })
+    attrs: z.object({
+      href: z.string().refine(isArticleLink),
+      target: z
+        .string()
+        .nullish()
+        .transform((value) => (value === '_blank' ? ('_blank' as const) : null))
+    })
   })
 ]);
 const inline = z.union([

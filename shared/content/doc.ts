@@ -5,7 +5,8 @@
  */
 
 export type Mark =
-  { type: 'bold' | 'italic' | 'strike' | 'code' } | { type: 'link'; attrs: { href: string } };
+  | { type: 'bold' | 'italic' | 'strike' | 'code' }
+  | { type: 'link'; attrs: { href: string; target?: '_blank' | null } };
 
 export interface TextNode {
   type: 'text';
