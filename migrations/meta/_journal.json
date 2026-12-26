@@ -36,6 +36,20 @@
       "when": 1798190572430,
       "tag": "0004_media_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798272557985,
+      "tag": "0005_ride_tracks",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798290515069,
+      "tag": "0006_track_links",
+      "breakpoints": true
     }
   ]
 }

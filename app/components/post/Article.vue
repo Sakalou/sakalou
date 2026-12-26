@@ -1,10 +1,16 @@
 <script setup lang="ts">
-defineProps<{ post: Post }>();
+import RideMap from '~/widgets/ride/RideMap.vue';
+import RideStats from '~/widgets/ride/RideStats.vue';
+import { mapPhotos, locatePhoto } from '~/widgets/ride/photos';
+const props = defineProps<{ post: Post; previewIds?: string[] }>();
+const rideMap = useTemplateRef('rideMap');
+const pictures = computed(() => (props.post.category !== 'rides' ? [] : mapPhotos(props.post)));
+if (props.post.category === 'rides') provide(locatePhoto, (key) => rideMap.value?.locate(key));
 </script>
 
 <template>
   <article
-    class="prose-link:cursor-pointer prose-base lg:prose-lg prose-h1:mx-auto prose-h1:max-w-5xl prose-h1:font-raleway prose-h1:text-2xl prose-h1:font-semibold lg:prose-h1:text-4xl prose-h2:mx-auto prose-h2:max-w-3xl prose-h2:font-raleway prose-h2:text-xl prose-h2:font-semibold lg:prose-h2:text-2xl prose-p:mx-auto prose-p:max-w-3xl prose-a:text-sky-600 prose-a:underline prose-a:underline-offset-4 prose-a:visited:text-violet-800 prose-a:hover:no-underline dark:prose-a:visited:text-violet-500 prose-figure:-mx-4 md:prose-figure:mx-0 prose-ol:mx-auto prose-ol:max-w-3xl prose-ol:list-decimal prose-ul:mx-auto prose-ul:max-w-3xl prose-ul:list-disc"
+    class="prose-link:cursor-pointer prose-base lg:prose-lg prose-h1:max-w-5xl prose-h1:font-raleway prose-h1:text-2xl prose-h1:font-semibold lg:prose-h1:text-4xl prose-h2:max-w-3xl prose-h2:font-raleway prose-h2:text-xl prose-h2:font-semibold lg:prose-h2:text-2xl prose-p:max-w-3xl prose-a:text-sky-600 prose-a:underline prose-a:underline-offset-4 prose-a:visited:text-violet-800 prose-a:hover:no-underline dark:prose-a:visited:text-violet-500 prose-figure:-mx-4 md:prose-figure:mx-0 prose-ol:max-w-3xl prose-ol:list-decimal prose-ul:max-w-3xl prose-ul:list-disc"
   >
     <h1>{{ post.title }}</h1>
 
@@ -12,17 +18,23 @@ defineProps<{ post: Post }>();
       <time :datetime="post.date" class="block text-neutral-500 dark:text-neutral-400">
         {{ formatDate(post.date) }}
       </time>
-
-      <a v-if="post.trackUrl" :href="post.trackUrl" class="ml-auto" target="_blank" rel="external">
-        Трек маршрута
-      </a>
     </div>
 
+    <RideMap
+      v-if="post.category === 'rides' && (post.stats || pictures.length)"
+      ref="rideMap"
+      :key="post.slug"
+      :preview-ids="previewIds"
+      :slug="post.slug"
+      :has-track="!!post.stats"
+      :pictures="pictures"
+    />
     <DocRenderer
       :photos="post.photos"
       :doc="post.body"
       :category="post.category"
       :slug="post.slug"
     />
+    <RideStats v-if="post.stats || post.trackLinks.length" :post :preview="!!previewIds" />
   </article>
 </template>

@@ -1,3 +1,4 @@
+import type { Metric } from '../admin/tracks';
 import type { PublicPhoto, PhotoMap } from './photo';
 import type { Doc } from '../content/doc';
 
@@ -16,7 +17,8 @@ export interface PostPreview {
 }
 
 export interface Post extends PostPreview {
-  trackUrl: string | null;
+  trackLinks: import('../trackLinks').TrackLink[];
+  stats?: Record<Metric, number | null>;
   body: Doc;
   photos: PhotoMap;
 }

@@ -8,7 +8,7 @@ useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Ред
         class="mx-auto flex max-w-[1350px] flex-wrap items-center justify-between gap-4 px-5 py-4 md:px-10"
       >
         <NuxtLink to="/admin" class="flex items-center gap-3 font-raleway text-xl font-bold"
-          ><svg class="h-7 w-11" aria-hidden="true"><use href="/sprite.svg#hat" /></svg>Сакалоў
+          ><SiteIcon name="hat" class="h-7 w-11" />Сакалоў
           <span
             class="hidden border-l border-gray-300 pl-3 font-ibm-plex-sans text-sm font-normal text-gray-500 sm:block"
             >Редакция</span

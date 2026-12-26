@@ -17,6 +17,7 @@ export default defineNuxtConfig({
   },
   runtimeConfig: {
     public: {
+      maptilerKey: '',
       siteUrl: 'https://sakalou.by',
       umamiWebsiteId: 'dbf71ddc-70f1-475c-9ce7-2570ff7deadc',
       cloudflareBeaconToken: 'bdead58b51744fb7b451fe5367277c6f',

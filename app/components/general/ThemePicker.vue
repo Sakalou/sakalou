@@ -1,7 +1,7 @@
 <script setup lang="ts">
 type Theme = 'system' | 'light' | 'dark';
 
-const THEMES: { value: Theme; icon: string; label: string }[] = [
+const THEMES: { value: Theme; icon: 'computer-desktop' | 'moon' | 'sun'; label: string }[] = [
   { value: 'system', icon: 'computer-desktop', label: 'Как в системе' },
   { value: 'light', icon: 'sun', label: 'Светлая' },
   { value: 'dark', icon: 'moon', label: 'Тёмная' }
@@ -64,9 +64,7 @@ onMounted(() => {
         :aria-label="label"
         :value="value"
       />
-      <svg aria-hidden="true" class="block h-5 w-5">
-        <use :href="`/sprite.svg#${icon}`" />
-      </svg>
+      <SiteIcon :name="icon" class="block" />
     </label>
   </fieldset>
 </template>

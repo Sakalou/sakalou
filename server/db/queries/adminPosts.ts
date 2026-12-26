@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../../utils/db';
-import { posts, postVersions as v } from '../schema';
+import { posts, tracks, versionTracks, postVersions as v } from '../schema';
 import { loadPhotos } from './photos';
 import { photoIds } from '../../../shared/admin/article';
 
@@ -63,10 +63,16 @@ export async function getEditorArticle(db: Db, id: number) {
     identity.slug = '';
   const ids = new Set(photoIds(version.body));
   if (version.coverPhotoId) ids.add(version.coverPhotoId);
+  const files = await db
+    .select({ id: tracks.id, name: tracks.name, data: tracks.data })
+    .from(versionTracks)
+    .innerJoin(tracks, eq(tracks.id, versionTracks.trackId))
+    .where(eq(versionTracks.versionId, version.id))
+    .orderBy(versionTracks.position);
   const article = {
+    trackIds: files.map((t) => t.id),
     ...version,
     ...identity,
-    trackUrl: version.trackUrl ?? '',
     seoTitle: version.seoTitle ?? version.title,
     seoDescription: version.seoDescription ?? version.description,
     socialTitle: version.socialTitle ?? version.title,
@@ -74,9 +80,10 @@ export async function getEditorArticle(db: Db, id: number) {
   };
   return {
     article,
+    tracks: files,
     status,
     hasDraft: version.slot === 'draft',
     hasPrevious: !!hasPrevious,
-    photos: await loadPhotos(db, ids)
+    photos: await loadPhotos(db, ids, { showLocations: version.showPhotoLocations })
   };
 }

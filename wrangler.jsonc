@@ -6,6 +6,10 @@
     {
       "binding": "MEDIA",
       "bucket_name": "sakalou-media"
+    },
+    {
+      "binding": "TRACKS",
+      "bucket_name": "sakalou-tracks"
     }
   ],
   "d1_databases": [

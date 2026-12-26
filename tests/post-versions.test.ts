@@ -1,16 +1,24 @@
+import {
+  publishedTrackIds,
+  findPublishedPostBySlug,
+  listPublishedPostUrls
+} from '../server/db/queries/posts';
+import { rideDownload, rideGeometry } from '../server/services/ride';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { getPlatformProxy } from 'wrangler';
-import type { D1Database } from '@cloudflare/workers-types';
+import { uploadTrack } from '../server/services/admin/tracks';
+import { trackStorage } from '../server/storage/tracks';
+import { parseGpx, exportGpx } from '../app/features/track-import/gpx';
+import type { R2Bucket, D1Database } from '@cloudflare/workers-types';
 import { drizzle } from 'drizzle-orm/d1';
 import * as schema from '../server/db/schema';
 import { saveArticle, changePublication } from '../server/services/admin/posts';
 import { getEditorArticle, listAdminPosts } from '../server/db/queries/adminPosts';
-import { findPublishedPostBySlug, listPublishedPostUrls } from '../server/db/queries/posts';
 
 test('Миграция, изоляция черновика и одна предыдущая публикация', async (t) => {
-  const proxy = await getPlatformProxy<{ DB: D1Database }>({
+  const proxy = await getPlatformProxy<{ DB: D1Database; TRACKS: R2Bucket }>({
     persist: false,
     remoteBindings: false,
     envFiles: []
@@ -45,10 +53,56 @@ test('Миграция, изоляция черновика и одна пред
     )
   ]);
   await migrate('0003_post_versions');
+  await migrate('0004_media_guards');
+  await migrate('0005_ride_tracks');
+  await binding
+    .prepare("UPDATE post_versions SET track_url='https://mapmagic.app/old' WHERE post_id=1")
+    .run();
+  await migrate('0006_track_links');
   const read = async () => (await getEditorArticle(db, 1)).article;
+  const publicIds = () => publishedTrackIds(db, 'test');
   const publicPost = () => findPublishedPostBySlug(db, 'rides', 'test');
   const act = async (action: string) => changePublication(db, { ...(await read()), action });
   const first = await read();
+  assert.deepEqual(first.trackLinks, [{ url: 'https://mapmagic.app/old', label: '' }]);
+  await assert.rejects(
+    saveArticle(db, {
+      ...first,
+      publish: true,
+      trackLinks: [{ label: 'Bad', url: 'javascript:void(0)' }]
+    }),
+    { statusCode: 422 }
+  );
+  const trackLinks = [
+    { label: 'Garmin', url: 'https://connect.garmin.com/ride' },
+    ...first.trackLinks
+  ];
+  assert.deepEqual(first.trackIds, []);
+  const storage = trackStorage(proxy.env.TRACKS);
+  async function upload(n: number) {
+    const gpx = exportGpx([
+      [
+        [50, 20, null, null],
+        [50, 20 + n, null, null]
+      ]
+    ]);
+    const file = new File([gpx], n + '.gpx');
+    const form = new FormData();
+    form.set('source', file);
+    form.set('gpx', file);
+    form.set('data', JSON.stringify(parseGpx(gpx).data));
+    const track = await uploadTrack(db, storage, form);
+    assert.equal(await (await storage.getGpx(track.id))?.text(), gpx);
+    assert.equal(await (await proxy.env.TRACKS.get(track.id + '/original'))?.text(), gpx);
+    return track.id;
+  }
+  const trackIds = [await upload(2), await upload(1)];
+  const trackOverrides = { distance: 25, minAltitude: -2 };
+  for (const ids of [[crypto.randomUUID()], [...trackIds, ...trackIds]])
+    await assert.rejects(saveArticle(db, { ...first, trackIds: ids, publish: false }), {
+      statusCode: 422
+    });
+
   assert.equal((await getEditorArticle(db, 2)).hasDraft, true);
   assert.equal((await publicPost())?.title, 'Первая');
   const newDraft = {
@@ -82,8 +136,24 @@ test('Миграция, изоляция черновика и одна пред
     }))
   };
   const body = { ...first.body, content: [...first.body.content, links] };
-  await saveArticle(db, { ...first, body, title: 'Вторая', publish: false });
+  await saveArticle(db, {
+    ...first,
+    body,
+    trackIds,
+    trackLinks,
+    trackOverrides,
+    title: 'Вторая',
+    publish: false
+  });
   assert.deepEqual((await read()).body.content.at(-1), links);
+  assert.deepEqual(
+    (await getEditorArticle(db, 1)).tracks.map((t) => t.name),
+    ['2.gpx', '1.gpx']
+  );
+  assert.deepEqual((await read()).trackOverrides, trackOverrides);
+  assert.deepEqual(await publicIds(), []);
+  assert.equal((await publicPost())?.stats, undefined);
+  assert.ok(!JSON.stringify(await publicPost()).includes(trackIds[0] ?? ''));
   await assert.rejects(saveArticle(db, { ...first, publish: true }), { statusCode: 409 });
   assert.equal((await publicPost())?.title, 'Первая');
   await act('unpublish');
@@ -97,13 +167,54 @@ test('Миграция, изоляция черновика и одна пред
   });
   await saveArticle(db, { ...(await read()), publish: true });
   assert.deepEqual((await publicPost())?.body.content.at(-1), links);
-  await saveArticle(db, { ...(await read()), title: 'Третья', publish: true });
+  assert.deepEqual(await publicIds(), trackIds);
+  const post = await publicPost();
+  assert.deepEqual(post?.trackLinks, trackLinks);
+  assert.equal(post?.stats?.distance, 25);
+  assert.equal(post?.stats?.minAltitude, -2);
+  assert.ok(!JSON.stringify(post).includes(trackIds[0] ?? ''));
+  const line = await rideGeometry(storage, trackIds);
+  assert.deepEqual(line, [
+    [
+      [50, 20],
+      [50, 22]
+    ],
+    [
+      [50, 20],
+      [50, 21]
+    ]
+  ]);
+  await proxy.env.TRACKS.delete(trackIds[0] + '/line.json');
+  assert.deepEqual(await rideGeometry(storage, trackIds), line);
+  const stream = await rideDownload(storage, trackIds);
+  const output = await new Response(stream as ReadableStream<Uint8Array>).text();
+  assert.deepEqual(
+    parseGpx(output).segments.map((s) => s.map((p) => p.slice(0, 2))),
+    line
+  );
+  await act('unpublish');
+  assert.deepEqual(await publicIds(), []);
+  await act('republish');
+  assert.deepEqual(await publicIds(), trackIds);
+  await saveArticle(db, {
+    ...(await read()),
+    title: 'Третья',
+    trackIds: [],
+    trackLinks: [],
+    trackOverrides: {},
+    publish: true
+  });
   await act('restore');
+  assert.deepEqual((await read()).trackLinks, trackLinks);
+  assert.deepEqual(await publicIds(), []);
+  assert.deepEqual((await read()).trackIds, trackIds);
+  assert.deepEqual((await read()).trackOverrides, trackOverrides);
   assert.equal((await read()).title, 'Вторая');
   assert.equal((await publicPost())?.title, 'Третья');
   await assert.rejects(act('restore'), { statusCode: 409 });
   assert.equal((await db.select().from(schema.postPhotoUsages)).length, 3);
   await act('discard');
+  assert.deepEqual((await read()).trackIds, []);
   assert.equal((await read()).title, 'Третья');
   assert.equal((await db.select().from(schema.postPhotoUsages)).length, 2);
   assert.deepEqual((await binding.prepare('PRAGMA foreign_key_check').all()).results, []);

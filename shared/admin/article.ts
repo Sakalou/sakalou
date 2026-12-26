@@ -1,3 +1,5 @@
+import type { Corrections } from './tracks';
+import { isTrackUrl, type TrackLink } from '../trackLinks';
 import type { Doc } from '../content/doc';
 
 export interface ArticleForm {
@@ -14,7 +16,9 @@ export interface ArticleForm {
   socialDescription: string;
   coverPhotoId: string | null;
   showPhotoLocations: boolean;
-  trackUrl: string;
+  trackLinks: TrackLink[];
+  trackIds: string[];
+  trackOverrides: Corrections;
   body: Doc;
 }
 
@@ -50,5 +54,7 @@ export function publicationError(form: ArticleForm) {
     )
   )
     return 'Заполните заголовки и описания для поиска и соцсетей.';
+  if (form.trackLinks.some((link) => !isTrackUrl(link.url)))
+    return 'Проверьте адреса ссылок на трек.';
   if (!hasText(form.body.content)) return 'Добавьте текст статьи.';
 }

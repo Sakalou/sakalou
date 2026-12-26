@@ -12,9 +12,7 @@ const itemClass = "flex gap-3 after:content-['›'] last:after:content-none";
     <ol class="flex flex-wrap gap-x-3 gap-y-1 text-sm text-neutral-500 dark:text-neutral-400">
       <li :class="itemClass">
         <NuxtLink to="/" aria-label="Главная" :class="linkClass">
-          <svg class="block h-5 w-5">
-            <use href="/sprite.svg#home" />
-          </svg>
+          <SiteIcon name="home" class="block" />
         </NuxtLink>
       </li>
 

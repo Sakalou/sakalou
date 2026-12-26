@@ -1,9 +1,7 @@
 <template>
   <header class="w-full max-w-5xl pt-4 sm:pt-6">
     <NuxtLink to="/" class="flex items-center gap-2 justify-self-start font-raleway">
-      <svg class="h-8 w-12">
-        <use href="/sprite.svg#hat" />
-      </svg>
+      <SiteIcon name="hat" class="h-8 w-12" />
       <span class="text-xl font-medium">Сакалоў</span>
     </NuxtLink>
   </header>

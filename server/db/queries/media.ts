@@ -24,7 +24,7 @@ export async function listMedia(
   const { album, view, q, offset, limit = 24 } = filter;
   const trash = view === 'trash';
   const items = db
-    .select({ id: photos.id, alt: photos.alt })
+    .select({ id: photos.id, alt: photos.alt, caption: albumPhotos.caption })
     .from(photos)
     .leftJoin(
       albumPhotos,
@@ -49,7 +49,13 @@ export async function listMedia(
     : await items.limit(limit + 1).offset(offset);
   const ids = rows.slice(0, limit).map((r) => r.id);
   const map = await loadPhotos(db, new Set(ids), undefined, trash);
-  return { items: ids.flatMap((id) => map[id] ?? []), more: rows.length > limit };
+  return {
+    items: ids.flatMap((id, i) => {
+      const photo = map[id];
+      return photo ? [{ ...photo, caption: rows[i]?.caption }] : [];
+    }),
+    more: rows.length > limit
+  };
 }
 
 export async function getMediaPhoto(db: Db, id: string) {

@@ -1,3 +1,5 @@
+import type { TrackLink } from '../../shared/trackLinks';
+import type { TrackData, Corrections } from '../../shared/admin/tracks';
 import { sql } from 'drizzle-orm';
 import {
   type AnySQLiteColumn,
@@ -170,7 +172,12 @@ export const postVersions = sqliteTable(
       .default(true),
     trackUrl: text('track_url'),
     /** Тело поста: ProseMirror JSON (см. `shared/content/doc.ts`). */
-    body: text('body', { mode: 'json' }).$type<Doc>().notNull()
+    body: text('body', { mode: 'json' }).$type<Doc>().notNull(),
+    trackOverrides: text('track_overrides', { mode: 'json' })
+      .$type<Corrections>()
+      .notNull()
+      .default({}),
+    trackLinks: text('track_links', { mode: 'json' }).$type<TrackLink[]>().notNull().default([])
   },
   (t) => [
     uniqueIndex('post_versions_slot_idx').on(t.postId, t.slot),
@@ -201,3 +208,27 @@ export type PhotoRow = typeof photos.$inferSelect;
 export type PhotoVariantRow = typeof photoVariants.$inferSelect;
 export type AlbumRow = typeof albums.$inferSelect;
 export type PostRow = typeof posts.$inferSelect;
+
+export const tracks = sqliteTable('tracks', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  data: text('data', { mode: 'json' }).$type<TrackData>().notNull(),
+  createdAt: createdAt()
+});
+
+export const versionTracks = sqliteTable(
+  'version_tracks',
+  {
+    versionId: integer('version_id')
+      .notNull()
+      .references(() => postVersions.id, { onDelete: 'cascade' }),
+    trackId: text('track_id')
+      .notNull()
+      .references(() => tracks.id, { onDelete: 'restrict' }),
+    position: integer('position').notNull()
+  },
+  (t) => [
+    primaryKey({ columns: [t.versionId, t.position] }),
+    uniqueIndex('track_versions_idx').on(t.trackId, t.versionId)
+  ]
+);

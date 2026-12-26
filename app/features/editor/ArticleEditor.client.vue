@@ -16,8 +16,15 @@ import YoutubeDialog from './YoutubeDialog.vue';
 import EditorPhoto from './EditorPhoto.vue';
 import { useAutosave } from './useAutosave';
 import MediaPicker, { type AlbumPosition } from './MediaPicker.vue';
+import TrackLinks from './TrackLinks.vue';
+import TrackImport from '../track-import/TrackImport.vue';
+import { totals, type EditorTrack } from '#shared/admin/tracks';
 
+const trackFiles = shallowRef<EditorTrack[]>([]);
+const importing = ref(false);
+const dateEdited = ref(false);
 const route = useRoute();
+const newArticle = !route.query.draft;
 const listPath = useState('admin-list-path', () => '/admin');
 
 const form = reactive<ArticleForm>({
@@ -26,7 +33,9 @@ const form = reactive<ArticleForm>({
   title: '',
   description: '',
   date: new Date().toISOString().slice(0, 10),
-  trackUrl: '',
+  trackLinks: [],
+  trackIds: [],
+  trackOverrides: {},
   seoTitle: '',
   seoDescription: '',
   socialTitle: '',
@@ -35,6 +44,10 @@ const form = reactive<ArticleForm>({
   showPhotoLocations: true,
   body: { type: 'doc', content: [{ type: 'paragraph' }] }
 });
+function updateTracks(files: EditorTrack[]) {
+  trackFiles.value = files;
+  form.trackIds = files.map((f) => f.id);
+}
 const photos = reactive<PhotoMap>({});
 const picker = ref<'cover' | 'body'>();
 const insertedPhotos = computed(() => new Set(photoIds(form.body)));
@@ -105,7 +118,8 @@ const { dirty, saving, conflict, problem, savedAt, flush, published } = useAutos
   form,
   ready,
   busy,
-  hasDraft
+  hasDraft,
+  importing
 );
 const seo = useTemplateRef('seo');
 const linkOpen = ref(false);
@@ -253,14 +267,21 @@ function prepareLinks(nodes: Doc['content']) {
 const previewPost = computed<Post>(() => ({
   ...form,
   cover: '',
-  photos,
-  trackUrl: form.trackUrl || null
+  photos: form.showPhotoLocations
+    ? photos
+    : Object.fromEntries(
+        Object.entries(photos).map(([id, p]) => [id, { ...p, location: undefined }])
+      ),
+  stats: trackFiles.value.length
+    ? { ...totals(trackFiles.value), ...form.trackOverrides }
+    : undefined
 }));
 onMounted(async () => {
   if (!route.query.draft) return;
   try {
     const result = await $fetch(`/api/admin/posts/${Number(route.query.draft)}`);
     const { article, photos: loaded } = result;
+    trackFiles.value = result.tracks;
     status.value = result.status;
     hasDraft.value = result.hasDraft;
     hasPrevious.value = result.hasPrevious;
@@ -306,7 +327,7 @@ function copySeo() {
   form.seoDescription = form.socialDescription = form.description;
 }
 async function publishArticle() {
-  if (saving.value || busy.value || conflict.value) return;
+  if (importing.value || saving.value || busy.value || conflict.value) return;
   error.value = '';
   if (!form.date || (form.slug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(form.slug))) {
     error.value = 'Проверьте дату и адрес статьи.';
@@ -371,19 +392,21 @@ async function publishArticle() {
               ? 'Сохранено в ' + savedAt
               : ''
       }}</span>
-      <button class="secondary" :disabled="!ready || busy" @click="preview = !preview">
+      <button class="secondary" :disabled="!ready || busy || importing" @click="preview = !preview">
         {{ preview ? 'Редактировать' : 'Предпросмотр' }}
       </button>
       <button
         class="secondary"
-        :disabled="busy || saving || conflict || !ready || !dirty"
+        :disabled="busy || importing || saving || conflict || !ready || !dirty"
         @click="flush()"
       >
         Сохранить черновик
       </button>
       <button
         class="action"
-        :disabled="busy || saving || conflict || !ready || (locked && !dirty && !hasDraft)"
+        :disabled="
+          busy || importing || saving || conflict || !ready || (locked && !dirty && !hasDraft)
+        "
         @click="publishArticle"
       >
         {{ locked ? 'Опубликовать изменения' : 'Опубликовать' }}
@@ -403,13 +426,18 @@ async function publishArticle() {
       class="text-[#176149]"
       >Открыть на сайте ↗</a
     >
-    <button v-if="hasDraft" class="secondary" :disabled="busy || dirty" @click="change('discard')">
+    <button
+      v-if="hasDraft"
+      class="secondary"
+      :disabled="busy || importing || dirty"
+      @click="change('discard')"
+    >
       Отменить правки
     </button>
     <button
       v-else-if="hasPrevious"
       class="secondary"
-      :disabled="busy || dirty"
+      :disabled="busy || importing || dirty"
       @click="change('restore')"
     >
       Восстановить предыдущую версию в черновик
@@ -417,12 +445,17 @@ async function publishArticle() {
     <button
       v-if="status === 'published'"
       class="secondary"
-      :disabled="busy || dirty"
+      :disabled="busy || importing || dirty"
       @click="change('unpublish')"
     >
       Снять с публикации
     </button>
-    <button v-else class="secondary" :disabled="busy || dirty" @click="change('republish')">
+    <button
+      v-else
+      class="secondary"
+      :disabled="busy || importing || dirty"
+      @click="change('republish')"
+    >
       Вернуть последнюю публикацию
     </button>
     <span v-if="dirty" class="muted">Для управления версиями сначала сохраните изменения.</span>
@@ -430,7 +463,9 @@ async function publishArticle() {
   <p v-if="problem" role="alert" class="error mb-4 rounded-lg bg-red-50 p-3">{{ problem }}</p>
   <p v-if="error" role="alert" class="error mb-4 rounded-lg bg-red-50 p-3">{{ error }}</p>
   <div v-if="ready && preview" class="-mx-1 md:-mx-6">
-    <div class="mx-auto max-w-5xl"><PostArticle :post="previewPost" /></div>
+    <div class="mx-auto max-w-5xl">
+      <PostArticle :post="previewPost" :preview-ids="form.trackIds" />
+    </div>
   </div>
   <div
     v-show="ready && !preview"
@@ -539,7 +574,10 @@ async function publishArticle() {
       <div class="panel space-y-4 p-5">
         <h2 class="font-semibold">Параметры статьи</h2>
         <label class="field"
-          >Раздел<select v-model="form.category" :disabled="locked">
+          >Раздел<select
+            v-model="form.category"
+            :disabled="locked || importing || !!form.trackIds.length"
+          >
             <option value="blog">Блог</option>
             <option value="rides">Велоотчёты</option>
           </select></label
@@ -555,11 +593,9 @@ async function publishArticle() {
         >
         <label class="field"
           >{{ form.category === 'rides' ? 'Дата поездки' : 'Дата статьи'
-          }}<input v-model="form.date" type="date"
+          }}<input v-model="form.date" type="date" @input="dateEdited = true"
         /></label>
-        <label v-if="form.category === 'rides'" class="field"
-          >Ссылка на трек<input v-model.trim="form.trackUrl" type="url" placeholder="https://"
-        /></label>
+
         <label class="field"
           >Описание для карточки<textarea v-model="form.description" rows="3" />
         </label>
@@ -568,6 +604,19 @@ async function publishArticle() {
           разрешённые координаты фотографий</label
         >
       </div>
+      <TrackLinks
+        v-if="form.category === 'rides' || form.trackLinks.length"
+        v-model="form.trackLinks"
+      />
+      <TrackImport
+        v-if="form.category === 'rides'"
+        v-model:date="form.date"
+        v-model:corrections="form.trackOverrides"
+        v-model:importing="importing"
+        :files="trackFiles"
+        :auto-date="!dateEdited && newArticle && !locked"
+        @update:files="updateTracks"
+      />
       <div class="panel grid gap-3 p-5">
         <h2 class="font-semibold">Обложка</h2>
         <Photo

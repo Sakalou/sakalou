@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const sidebar = ref(0);
+provide('ride-sidebar', sidebar);
 const { umamiWebsiteId, cloudflareBeaconToken } = useRuntimeConfig().public;
 
 if (!import.meta.dev && useRequestURL().hostname === 'sakalou.by') {
@@ -31,7 +33,13 @@ if (!import.meta.dev && useRequestURL().hostname === 'sakalou.by') {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full grow flex-col items-center gap-y-12 px-4">
+  <div
+    class="mx-auto flex min-w-0 grow flex-col items-center gap-y-12 px-4"
+    :style="{
+      width: sidebar ? 'calc(100% - ' + sidebar + 'px)' : '100%',
+      marginRight: sidebar ? sidebar + 'px' : undefined
+    }"
+  >
     <AppHeader />
 
     <main class="flex w-full max-w-5xl grow flex-col gap-y-8">

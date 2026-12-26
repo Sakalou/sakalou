@@ -1,19 +1,22 @@
+import { overrides } from './tracks';
+import { maxTracks } from '../../../shared/admin/tracks';
 import { isArticleLink } from '../../../shared/content/link';
 import { youtubeId } from '../../../shared/content/youtube';
 import { createError } from 'h3';
 import { z } from 'zod';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../utils/db';
-import { posts, postVersions as versions, postPhotoUsages } from '../../db/schema';
+import {
+  posts,
+  tracks,
+  versionTracks,
+  postVersions as versions,
+  postPhotoUsages
+} from '../../db/schema';
 import { loadPhotos } from '../../db/queries/photos';
 import { photoIds, publicationError } from '../../../shared/admin/article';
 import type { DocNode } from '../../../shared/content/doc';
 
-const link = z
-  .string()
-  .max(2048)
-  .url()
-  .regex(/^https?:\/\//i);
 const photoId = z.string().regex(/^p_[a-zA-Z0-9_-]{1,70}$/);
 const marks = z.union([
   z.object({ type: z.enum(['bold', 'italic', 'strike', 'code']) }),
@@ -87,7 +90,14 @@ const input = z.object({
   socialDescription: description,
   showPhotoLocations: z.boolean(),
   coverPhotoId: photoId.nullable(),
-  trackUrl: z.union([link, z.literal('')]),
+  trackIds: z
+    .array(z.uuid())
+    .max(maxTracks)
+    .refine((ids) => new Set(ids).size === ids.length),
+  trackOverrides: overrides,
+  trackLinks: z.array(
+    z.object({ url: z.string().trim().max(2048), label: z.string().trim().max(100) })
+  ),
   body: z.object({ type: z.literal('doc'), content: z.array(block) }),
   publish: z.boolean()
 });
@@ -100,6 +110,15 @@ export async function saveArticle(db: Db, data: unknown) {
       message: 'Проверьте поля и формат документа: ' + parsed.error.issues[0]?.path.join('.')
     });
   const { id, editorRevision, publish, creationId, ...form } = parsed.data;
+  if (form.trackIds.length) {
+    if (
+      form.category !== 'rides' ||
+      (await db.select({ id: tracks.id }).from(tracks).where(inArray(tracks.id, form.trackIds)))
+        .length !== form.trackIds.length
+    )
+      throw createError({ statusCode: 422, message: 'Один из треков недоступен.' });
+  } else if (Object.keys(form.trackOverrides).length)
+    throw createError({ statusCode: 422, message: 'Для статистики нужен трек.' });
   const issue = publicationError(form);
   if (publish && issue) throw createError({ statusCode: 422, message: issue });
   const ids = photoIds(form.body);
@@ -169,14 +188,24 @@ export async function saveArticle(db: Db, data: unknown) {
     SELECT NULL,p.id,${slot},${publish ? sql`unixepoch()` : null},
       ${form.title},${form.description},${form.seoTitle},${form.seoDescription},
       ${form.socialTitle},${form.socialDescription},${form.date},coalesce(v.cover,''),
-      ${form.coverPhotoId},v.album_id,${Number(form.showPhotoLocations)},${form.trackUrl || null},${JSON.stringify(form.body)}
+      ${form.coverPhotoId},v.album_id,${Number(form.showPhotoLocations)},NULL,${JSON.stringify(form.body)},${JSON.stringify(form.trackOverrides)},${JSON.stringify(form.trackLinks)}
     FROM (${owner}) p LEFT JOIN post_versions v ON v.post_id=p.id AND v.slot=${source}
   `);
+  const attachments = db.insert(versionTracks).select(sql`
+    SELECT v.id, refs.value, refs.key FROM post_versions v CROSS JOIN json_each(${JSON.stringify(form.trackIds)}) refs
+    WHERE v.post_id IN (${owner}) AND v.slot=${slot}`);
   const usages = db.insert(postPhotoUsages).select(sql`
     SELECT refs.value,v.id FROM post_versions v CROSS JOIN json_each(${JSON.stringify(ids)}) refs
     WHERE v.post_id IN (${owner}) AND v.slot=${slot}`);
   try {
-    const [rows] = await db.batch([write, clearDraft, ...(publish ? rotate : []), version, usages]);
+    const [rows] = await db.batch([
+      write,
+      clearDraft,
+      ...(publish ? rotate : []),
+      version,
+      usages,
+      attachments
+    ]);
     if (!rows[0]) throw conflict();
     return { ...rows[0], replayed: false };
   } catch (err) {
@@ -258,8 +287,12 @@ export async function changePublication(db: Db, data: unknown) {
         ? [
             db.insert(versions)
               .select(sql`SELECT NULL,post_id,'draft',NULL,title,description,seo_title,seo_description,
-     social_title,social_description,date,cover,cover_photo_id,album_id,show_photo_locations,track_url,body
+     social_title,social_description,date,cover,cover_photo_id,album_id,show_photo_locations,track_url,body,track_overrides,track_links
      FROM post_versions WHERE ${owned} AND slot='previous'`),
+            db.insert(versionTracks)
+              .select(sql`SELECT d.id,t.track_id,t.position FROM version_tracks t
+     JOIN post_versions h ON h.id=t.version_id JOIN post_versions d ON d.post_id=h.post_id
+     WHERE h.slot='previous' AND d.slot='draft' AND h.post_id IN (SELECT id FROM posts WHERE editor_revision=${revision})`),
             db.insert(postPhotoUsages).select(sql`SELECT u.photo_id,d.id FROM post_photo_usages u
      JOIN post_versions h ON h.id=u.version_id JOIN post_versions d ON d.post_id=h.post_id
      WHERE h.slot='previous' AND d.slot='draft' AND h.post_id IN (SELECT id FROM posts WHERE editor_revision=${revision})`)

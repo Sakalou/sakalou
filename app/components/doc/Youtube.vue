@@ -9,7 +9,7 @@ const ratio = computed(() => (props.horizontal ? 16 / 9 : 9 / 16));
 <template>
   <figure>
     <iframe
-      class="not-prose mx-auto block w-full"
+      class="not-prose block w-full"
       :style="{ aspectRatio: ratio, maxWidth: `calc(min(768px, 90svh) * ${ratio})` }"
       :title="title.trim() || 'Видео на YouTube'"
       :src="`https://www.youtube.com/embed/${id}`"

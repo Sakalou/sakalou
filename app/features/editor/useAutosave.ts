@@ -6,7 +6,8 @@ export function useAutosave(
   form: ArticleForm,
   ready: Ref<boolean>,
   busy: Ref<boolean>,
-  hasDraft: Ref<boolean>
+  hasDraft: Ref<boolean>,
+  importing: Ref<boolean>
 ) {
   const router = useRouter();
   const dirty = ref(false);
@@ -140,7 +141,7 @@ export function useAutosave(
     if (!event.repeat) void flush();
   }
   function warn(event: BeforeUnloadEvent) {
-    if (dirty.value) {
+    if (dirty.value || importing.value) {
       event.preventDefault();
       event.returnValue = true;
     }
@@ -166,7 +167,7 @@ export function useAutosave(
     document.removeEventListener('visibilitychange', visibility);
   });
   onBeforeRouteLeave(async () => {
-    if (busy.value) return false;
+    if (busy.value || importing.value) return false;
     if (!dirty.value) return true;
     leaving = true;
     try {

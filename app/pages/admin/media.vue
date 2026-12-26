@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { slide, useGallery, type Slide } from '~/entities/photo/gallery';
 import { Photo } from '~/entities/photo';
 import {
   UploadPhotos,
@@ -53,6 +54,31 @@ watch([albumId, view, q], () => {
   notice.value = '';
   error.value = '';
 });
+const openGallery = useGallery();
+const loadingAlbum = ref(false);
+async function showAlbum() {
+  const id = albumId.value;
+  if (!id || loadingAlbum.value) return;
+  loadingAlbum.value = true;
+  error.value = '';
+  try {
+    const pictures: Slide[] = [];
+    let more = true;
+    while (more) {
+      const result = await $fetch('/api/admin/photos', {
+        query: { album: id, offset: pictures.length, limit: 240 }
+      });
+      if (id !== albumId.value) return;
+      pictures.push(...result.items.map((p) => slide(p, p.caption ?? undefined)));
+      more = result.more && result.items.length > 0;
+    }
+    await openGallery(pictures);
+  } catch {
+    error.value = 'Не удалось открыть альбом.';
+  } finally {
+    loadingAlbum.value = false;
+  }
+}
 function openAlbum(id: string) {
   return router.push({ path: '/admin/media', query: { album: id || undefined } });
 }
@@ -168,6 +194,9 @@ onBeforeRouteLeave(() => !uploading.value);
         <h2 class="text-xl font-semibold">{{ album.title }} · {{ album.count }}</h2>
         <p class="muted">{{ album.description }}</p>
       </div>
+      <button class="secondary" :disabled="!album.count || loadingAlbum" @click="showAlbum">
+        {{ loadingAlbum ? 'Загружаю…' : 'Смотреть альбом' }}
+      </button>
       <button class="secondary" :disabled="uploading" @click="form = 'edit'">
         Настройки альбома
       </button>
