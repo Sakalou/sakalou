@@ -12,11 +12,15 @@ const { maptilerKey } = useRuntimeConfig().public;
 const notice = ref('');
 let map: L.Map | undefined;
 let observer: ResizeObserver | undefined;
-let selectedIndex: number | undefined;
+let highlighted: L.Marker | undefined;
+let highlightTimer: number | undefined;
 let userView = false;
 const markers: L.Marker[] = [];
 const photos = L.layerGroup();
 const bounds = L.latLngBounds([]);
+function controlIcon(name: 'plus' | 'minus' | 'layers') {
+  return `<svg aria-hidden="true" width="20" height="20"><use href="/sprite.svg#${name}"/></svg>`;
+}
 function fit() {
   if (map && bounds.isValid()) {
     map.fitBounds(bounds, {
@@ -33,16 +37,27 @@ function resize() {
   map.invalidateSize({ animate: false, debounceMoveend: true });
   if (!userView) fit();
 }
+function clearHighlight() {
+  if (!highlighted) return;
+  window.clearTimeout(highlightTimer);
+  document.removeEventListener('pointerdown', clearHighlight, true);
+  document.removeEventListener('keydown', clearHighlight, true);
+  document.removeEventListener('scroll', clearHighlight, true);
+  highlighted.getElement()?.classList.remove('chosen');
+  highlighted.setZIndexOffset(0);
+  highlighted = undefined;
+}
 function locate(index: number) {
   const marker = markers[index];
   if (!marker || !map) return;
   userView = true;
   if (!map.hasLayer(photos)) photos.addTo(map);
-  if (selectedIndex !== undefined) {
-    markers[selectedIndex]?.getElement()?.classList.remove('chosen');
-    markers[selectedIndex]?.setZIndexOffset(0);
-  }
-  selectedIndex = index;
+  clearHighlight();
+  highlighted = marker;
+  document.addEventListener('pointerdown', clearHighlight, true);
+  document.addEventListener('keydown', clearHighlight, true);
+  document.addEventListener('scroll', clearHighlight, true);
+  highlightTimer = window.setTimeout(clearHighlight, 3000);
   marker.getElement()?.classList.add('chosen');
   marker.setZIndexOffset(2000);
   const point = props.pictures[index]?.position;
@@ -66,7 +81,14 @@ onMounted(() => {
     attributionControl: false
   });
   map = view;
-  L.control.zoom({ zoomInTitle: 'Приблизить', zoomOutTitle: 'Отдалить' }).addTo(view);
+  L.control
+    .zoom({
+      zoomInTitle: 'Приблизить',
+      zoomOutTitle: 'Отдалить',
+      zoomInText: controlIcon('plus'),
+      zoomOutText: controlIcon('minus')
+    })
+    .addTo(view);
   L.control.attribution({ prefix: false }).addTo(view);
   // В редакции действует no-referrer. Тайлам нужен адрес сайта без пути и номера черновика.
   const tileOptions: L.TileLayerOptions = { maxZoom: 19, referrerPolicy: 'strict-origin' };
@@ -167,12 +189,7 @@ onMounted(() => {
         riseOnHover: true
       });
       marker.on('add', () => {
-        const el = marker.getElement();
-        el?.setAttribute('aria-label', title);
-        if (selectedIndex !== undefined && indices.includes(selectedIndex)) {
-          el?.classList.add('chosen');
-          marker.setZIndexOffset(2000);
-        }
+        marker.getElement()?.setAttribute('aria-label', title);
       });
       marker.on('click', () => emit('photo', indices));
       marker.addTo(photos);
@@ -190,10 +207,12 @@ onMounted(() => {
       .layers(maptilerKey ? layers : {}, overlays, { position: 'topleft' })
       .addTo(view);
     const button = control.getContainer()?.querySelector('a');
+    if (button) button.innerHTML = controlIcon('layers');
     button?.setAttribute('title', 'Слои карты');
     button?.setAttribute('aria-label', 'Слои карты');
   }
   view.on('dragstart zoomstart', () => {
+    clearHighlight();
     userView = true;
   });
   fit();
@@ -201,13 +220,18 @@ onMounted(() => {
   observer.observe(root.value);
 });
 onBeforeUnmount(() => {
+  clearHighlight();
   observer?.disconnect();
   map?.remove();
 });
 </script>
 
 <template>
-  <div ref="root" class="absolute inset-0 isolate z-0" aria-label="Интерактивная карта поездки" />
+  <div
+    ref="root"
+    class="ride-map absolute inset-0 isolate z-0"
+    aria-label="Интерактивная карта поездки"
+  />
   <button
     class="map-action absolute right-3 bottom-9"
     title="Показать весь маршрут"
@@ -224,6 +248,29 @@ onBeforeUnmount(() => {
   >
 </template>
 <style>
+.ride-map .leaflet-top.leaflet-left {
+  display: grid;
+  padding: 12px;
+  gap: 8px;
+}
+.ride-map .leaflet-top.leaflet-left .leaflet-control {
+  margin: 0;
+  border: none;
+  justify-self: start;
+}
+.ride-map .leaflet-control-zoom,
+.ride-map .leaflet-control-layers:not(.leaflet-control-layers-expanded) {
+  background: transparent;
+  box-shadow: none;
+}
+.ride-map .leaflet-control-zoom {
+  display: grid;
+  gap: 8px;
+}
+.ride-map .leaflet-top .leaflet-control-zoom a.leaflet-disabled {
+  color: #aaa;
+  cursor: default;
+}
 .ride-camera {
   display: grid;
   place-items: center;

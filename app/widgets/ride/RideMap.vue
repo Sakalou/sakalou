@@ -25,7 +25,7 @@ const lines = shallowRef<Geometry>();
 const failure = ref(false);
 const key = 'sakalou:ride-map';
 const controller = new AbortController();
-const dragging = ref(false);
+let dragOrigin: number | undefined;
 const pending = ref<number>();
 
 function measure() {
@@ -49,13 +49,13 @@ function adjust(change: number) {
 function start(event: PointerEvent) {
   if (event.button !== 0) return;
   (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-  dragging.value = true;
+  dragOrigin = event.clientX + width.value;
 }
 function drag(event: PointerEvent) {
-  if (dragging.value) preferred.value = clamp(viewport.value - event.clientX);
+  if (dragOrigin !== undefined) preferred.value = clamp(dragOrigin - event.clientX);
 }
 function stop() {
-  dragging.value = false;
+  dragOrigin = undefined;
   persist();
 }
 function sync() {
@@ -150,20 +150,19 @@ onBeforeUnmount(() => {
         :aria-valuemax="viewport - 768"
         aria-valuemin="256"
         tabindex="0"
-        class="absolute inset-y-0 -left-1 z-10 flex w-3 cursor-col-resize touch-none items-center justify-center hover:bg-sky-600/25 focus-visible:bg-sky-600/25"
+        class="absolute inset-y-0 right-full z-10 flex w-4 cursor-col-resize touch-none items-center justify-center hover:bg-sky-600/25 focus-visible:bg-sky-600/25"
         @pointerdown.prevent="start"
         @pointermove="drag"
         @lostpointercapture="stop"
         @keydown.left.prevent="adjust(32)"
         @keydown.right.prevent="adjust(-32)"
       >
-        <span class="h-14 w-1 rounded-full bg-neutral-600 ring-2 ring-white" />
+        <span
+          class="h-14 w-1 rounded-full bg-neutral-600 ring-2 ring-white dark:bg-neutral-500 dark:ring-transparent"
+        />
       </div>
       <Teleport v-if="modal" :to="modal" :disabled="!fullscreen">
-        <div
-          class="relative isolate h-full w-full overflow-hidden bg-neutral-100 text-neutral-900"
-          :class="{ 'md:rounded-xl': !docked && !fullscreen }"
-        >
+        <div class="relative isolate h-full w-full overflow-hidden bg-neutral-100 text-neutral-900">
           <LeafletView
             v-if="lines"
             ref="leaflet"
@@ -226,20 +225,21 @@ html:has(.ride-dialog[open]) {
 .ride-dialog::backdrop {
   background: #0009;
 }
-.map-action {
+.map-action,
+.ride-map .leaflet-top .leaflet-control:not(.leaflet-control-layers-expanded) > a {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
+  border: none;
   border-radius: 8px;
   background: white;
   color: #1c3446;
   box-shadow: 0 1px 6px #0003;
   cursor: pointer;
-  font-size: 18px;
-}
-.map-action:hover,
-.map-action:focus-visible {
-  background: #e0f2fe;
+
+  &:is(:hover, :focus-visible):not(.leaflet-disabled) {
+    background: #e0f2fe;
+  }
 }
 </style>
