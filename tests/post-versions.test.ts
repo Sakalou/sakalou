@@ -60,7 +60,7 @@ test('Миграция, изоляция черновика и одна пред
     .run();
   await migrate('0006_track_links');
   const read = async () => (await getEditorArticle(db, 1)).article;
-  const publicIds = () => publishedTrackIds(db, 'test');
+  const publicIds = () => publishedTrackIds(db, 'rides', 'test');
   const publicPost = () => findPublishedPostBySlug(db, 'rides', 'test');
   const act = async (action: string) => changePublication(db, { ...(await read()), action });
   const first = await read();
@@ -217,5 +217,36 @@ test('Миграция, изоляция черновика и одна пред
   assert.deepEqual((await read()).trackIds, []);
   assert.equal((await read()).title, 'Третья');
   assert.equal((await db.select().from(schema.postPhotoUsages)).length, 2);
+  // Одинаковый slug в двух разделах не должен открывать чужой трек или черновик.
+  const blog = {
+    ...first,
+    ...empty,
+    category: 'blog',
+    slug: 'test',
+    title: 'В блоге',
+    description: first.description,
+    coverPhotoId: first.coverPhotoId,
+    body: first.body,
+    trackIds,
+    trackOverrides,
+    trackLinks
+  };
+  await saveArticle(db, { ...blog, publish: false });
+  const blogIds = () => publishedTrackIds(db, 'blog', 'test');
+  assert.deepEqual(await blogIds(), []);
+  const readBlog = async () => (await getEditorArticle(db, created.id)).article;
+  await saveArticle(db, { ...(await readBlog()), publish: true });
+  assert.deepEqual(await blogIds(), trackIds);
+  assert.deepEqual(await publicIds(), []);
+  const publishedBlog = await findPublishedPostBySlug(db, 'blog', 'test');
+  assert.equal(publishedBlog?.stats?.distance, 25);
+  assert.deepEqual(publishedBlog?.trackLinks, trackLinks);
+  await saveArticle(db, {
+    ...(await readBlog()),
+    trackIds: [],
+    trackOverrides: {},
+    publish: false
+  });
+  assert.deepEqual(await blogIds(), trackIds);
   assert.deepEqual((await binding.prepare('PRAGMA foreign_key_check').all()).results, []);
 });

@@ -71,14 +71,12 @@ export async function findPublishedPostBySlug(db: Db, category: Category, slug: 
 
   if (!post) return undefined;
   const { showPhotoLocations, versionId, trackOverrides, ...detail } = post;
-  const files =
-    category === 'rides'
-      ? await db
-          .select({ data: tracks.data })
-          .from(vt)
-          .innerJoin(tracks, eq(tracks.id, vt.trackId))
-          .where(eq(vt.versionId, versionId))
-      : [];
+  const files = await db
+    .select({ data: tracks.data })
+    .from(vt)
+    .innerJoin(tracks, eq(tracks.id, vt.trackId))
+    .where(eq(vt.versionId, versionId))
+    .orderBy(vt.position);
   const stats = files.length ? { ...totals(files), ...trackOverrides } : undefined;
   const ids = new Set<string>();
   if (detail.coverPhotoId) ids.add(detail.coverPhotoId);
@@ -99,13 +97,13 @@ export function listPublishedPostUrls(db: Db) {
     .orderBy(posts.category, posts.slug);
 }
 
-export async function publishedTrackIds(db: Db, slug: string) {
+export async function publishedTrackIds(db: Db, category: Category, slug: string) {
   const rows = await db
     .select({ id: vt.trackId })
     .from(posts)
     .innerJoin(v, and(eq(v.postId, posts.id), eq(v.slot, 'current')))
     .innerJoin(vt, eq(vt.versionId, v.id))
-    .where(and(eq(posts.category, 'rides'), eq(posts.status, 'published'), eq(posts.slug, slug)))
+    .where(and(eq(posts.category, category), eq(posts.status, 'published'), eq(posts.slug, slug)))
     .orderBy(vt.position);
   return rows.map((t) => t.id);
 }

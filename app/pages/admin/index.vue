@@ -35,7 +35,30 @@ function filter(key: string, fallback: string, allowed?: readonly string[]) {
 }
 const tab = filter('status', 'all', Object.keys(tabs));
 const category = filter('category', 'all', CATEGORIES);
-const sort = filter('sort', 'updated', ['updated', 'newest', 'oldest']);
+const sorts = ['updated', 'newest', 'oldest'];
+const sort = filter('sort', 'updated', sorts);
+const preferencesKey = 'sakalou:admin-posts';
+onMounted(async () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(preferencesKey) ?? '{}');
+    const params = { ...route.query };
+    if (params.category === undefined && isCategory(saved?.category))
+      params.category = saved.category;
+    if (params.sort === undefined && sorts.includes(saved?.sort) && saved.sort !== 'updated')
+      params.sort = saved.sort;
+    await router.replace({ query: params, hash: route.hash });
+  } catch {
+    // Если хранилище недоступно, фильтры по-прежнему работают через URL.
+  }
+});
+watch([category, sort], ([category, sort]) => {
+  if (route.path !== '/admin') return;
+  try {
+    localStorage.setItem(preferencesKey, JSON.stringify({ category, sort }));
+  } catch {
+    // Настройки останутся в URL.
+  }
+});
 const query = filter('q', '');
 const matches = computed(() => {
   const search = query.value.trim().toLowerCase();

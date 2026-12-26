@@ -4,6 +4,7 @@ import type { MapPhoto } from './photos';
 import { useGallery } from '~/entities/photo/gallery';
 const LeafletView = defineAsyncComponent(() => import('./LeafletView.vue'));
 const props = defineProps<{
+  category: Category;
   slug: string;
   previewIds?: string[];
   hasTrack: boolean;
@@ -81,10 +82,13 @@ async function load() {
           body: props.previewIds,
           signal: controller.signal
         })
-      : await $fetch<Geometry>('/api/rides/' + encodeURIComponent(props.slug) + '/geometry', {
-          signal: controller.signal,
-          retry: 0
-        });
+      : await $fetch<Geometry>(
+          `/api/${props.category}/${encodeURIComponent(props.slug)}/geometry`,
+          {
+            signal: controller.signal,
+            retry: 0
+          }
+        );
   } catch {
     failure.value = true;
   }

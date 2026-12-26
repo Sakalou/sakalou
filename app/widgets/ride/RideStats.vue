@@ -40,7 +40,7 @@ const links = computed(() => props.post.trackLinks.filter((link) => isTrackUrl(l
     <div class="flex flex-wrap items-center gap-x-6 gap-y-3 text-base">
       <a
         v-if="post.stats && !preview"
-        :href="'/api/rides/' + encodeURIComponent(post.slug) + '/gpx'"
+        :href="`/api/${post.category}/${encodeURIComponent(post.slug)}/gpx`"
         download
         class="inline-flex items-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 font-medium text-white hover:bg-sky-800"
       >

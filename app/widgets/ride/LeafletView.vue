@@ -10,6 +10,21 @@ const emit = defineEmits<{ photo: [indices: number[]] }>();
 const root = useTemplateRef('root');
 const { maptilerKey } = useRuntimeConfig().public;
 const notice = ref('');
+const wheelHint = ref(false);
+let hintTimer: number | undefined;
+function hideWheelHint() {
+  window.clearTimeout(hintTimer);
+  wheelHint.value = false;
+}
+// Vue слушает колесо до Leaflet. Обычная прокрутка сохраняет действие браузера.
+function onWheel(event: WheelEvent) {
+  if (!props.inline) return;
+  hideWheelHint();
+  if (event.ctrlKey || event.metaKey) return;
+  event.stopImmediatePropagation();
+  wheelHint.value = true;
+  hintTimer = window.setTimeout(hideWheelHint, 1800);
+}
 let map: L.Map | undefined;
 let observer: ResizeObserver | undefined;
 let highlighted: L.Marker | undefined;
@@ -65,18 +80,11 @@ function locate(index: number) {
     map.setView(point, map.getZoom(), { animate: false });
 }
 defineExpose({ locate, resize });
-watch(
-  () => props.inline,
-  (value) => {
-    if (value) map?.scrollWheelZoom.disable();
-    else map?.scrollWheelZoom.enable();
-  }
-);
+watch(() => props.inline, hideWheelHint);
 onMounted(() => {
   if (!root.value) return;
   const view = L.map(root.value, {
     zoomControl: false,
-    scrollWheelZoom: !props.inline,
     zoomAnimation: false,
     attributionControl: false
   });
@@ -221,6 +229,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   clearHighlight();
+  hideWheelHint();
   observer?.disconnect();
   map?.remove();
 });
@@ -231,7 +240,23 @@ onBeforeUnmount(() => {
     ref="root"
     class="ride-map absolute inset-0 isolate z-0"
     aria-label="Интерактивная карта поездки"
+    @wheel.passive="onWheel"
   />
+  <Transition
+    enter-active-class="transition-opacity"
+    leave-active-class="transition-opacity"
+    enter-from-class="opacity-0"
+    leave-to-class="opacity-0"
+  >
+    <div
+      v-if="wheelHint"
+      class="pointer-events-none absolute inset-x-12 bottom-10 flex justify-center"
+    >
+      <span class="rounded-lg bg-neutral-900/80 px-3 py-2 text-center text-sm text-white"
+        >Для масштаба удерживайте ⌘ или Ctrl при прокрутке</span
+      >
+    </div>
+  </Transition>
   <button
     class="map-action absolute right-3 bottom-9"
     title="Показать весь маршрут"

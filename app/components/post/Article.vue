@@ -4,8 +4,9 @@ import RideStats from '~/widgets/ride/RideStats.vue';
 import { mapPhotos, locatePhoto } from '~/widgets/ride/photos';
 const props = defineProps<{ post: Post; previewIds?: string[] }>();
 const rideMap = useTemplateRef('rideMap');
-const pictures = computed(() => (props.post.category !== 'rides' ? [] : mapPhotos(props.post)));
-if (props.post.category === 'rides') provide(locatePhoto, (key) => rideMap.value?.locate(key));
+const supportsMap = props.post.category === 'rides' || !!props.post.stats;
+const pictures = computed(() => (supportsMap ? mapPhotos(props.post) : []));
+if (supportsMap) provide(locatePhoto, (key) => rideMap.value?.locate(key));
 </script>
 
 <template>
@@ -21,11 +22,12 @@ if (props.post.category === 'rides') provide(locatePhoto, (key) => rideMap.value
     </div>
 
     <RideMap
-      v-if="post.category === 'rides' && (post.stats || pictures.length)"
+      v-if="post.stats || pictures.length"
       ref="rideMap"
       :key="post.slug"
       :preview-ids="previewIds"
       :slug="post.slug"
+      :category="post.category"
       :has-track="!!post.stats"
       :pictures="pictures"
     />

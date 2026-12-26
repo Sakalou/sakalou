@@ -24,6 +24,7 @@ const trackFiles = shallowRef<EditorTrack[]>([]);
 const importing = ref(false);
 const dateEdited = ref(false);
 const route = useRoute();
+const router = useRouter();
 const newArticle = !route.query.draft;
 const listPath = useState('admin-list-path', () => '/admin');
 
@@ -345,6 +346,13 @@ async function publishArticle() {
   if (!window.confirm('Опубликовать на /' + form.category + '/' + form.slug + '?' + warning))
     return;
   busy.value = true;
+  // Открываем вкладку в обработчике клика, пока браузер разрешает это без блокировки.
+  const tab = window.open('about:blank', '_blank');
+  if (tab) {
+    tab.opener = null;
+    tab.document.title = 'Публикация…';
+    tab.document.body.textContent = 'Публикуем статью…';
+  }
   try {
     const res = await $fetch('/api/admin/posts', {
       method: 'POST',
@@ -352,16 +360,26 @@ async function publishArticle() {
       body: { ...form, publish: true },
       retry: 0
     });
-    if (!res?.id) throw Error('Повторите вход');
+    if (!res?.id || !res.editorRevision || res.status !== 'published') throw Error();
+    form.id = res.id;
+    form.editorRevision = res.editorRevision;
+    form.slug = res.slug;
+    hasPrevious.value = locked.value;
+    status.value = 'published';
+    hasDraft.value = false;
     published();
-    await navigateTo('/' + form.category + '/' + res.slug, { external: true });
+    if (!route.query.draft) void router.replace({ query: { draft: res.id } });
   } catch (e) {
+    tab?.close();
     const reason = (e as { data?: { message?: string } }).data?.message;
     error.value =
       reason || 'Не удалось сохранить. Проверьте соединение и вход в Cloudflare Access.';
+    return;
   } finally {
     busy.value = false;
   }
+  if (tab && !tab.closed) tab.location.replace('/' + form.category + '/' + form.slug);
+  else preview.value = false;
 }
 </script>
 <template>
@@ -574,10 +592,7 @@ async function publishArticle() {
       <div class="panel space-y-4 p-5">
         <h2 class="font-semibold">Параметры статьи</h2>
         <label class="field"
-          >Раздел<select
-            v-model="form.category"
-            :disabled="locked || importing || !!form.trackIds.length"
-          >
+          >Раздел<select v-model="form.category" :disabled="locked || importing">
             <option value="blog">Блог</option>
             <option value="rides">Велоотчёты</option>
           </select></label
@@ -604,17 +619,13 @@ async function publishArticle() {
           разрешённые координаты фотографий</label
         >
       </div>
-      <TrackLinks
-        v-if="form.category === 'rides' || form.trackLinks.length"
-        v-model="form.trackLinks"
-      />
+      <TrackLinks v-model="form.trackLinks" />
       <TrackImport
-        v-if="form.category === 'rides'"
         v-model:date="form.date"
         v-model:corrections="form.trackOverrides"
         v-model:importing="importing"
         :files="trackFiles"
-        :auto-date="!dateEdited && newArticle && !locked"
+        :auto-date="form.category === 'rides' && !dateEdited && newArticle && !locked"
         @update:files="updateTracks"
       />
       <div class="panel grid gap-3 p-5">

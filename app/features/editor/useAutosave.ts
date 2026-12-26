@@ -182,6 +182,8 @@ export function useAutosave(
   });
   function published() {
     clearTimeout(timer);
+    savedAt.value = '';
+    retryDelay = delay;
     dirty.value = false;
     problem.value = '';
   }

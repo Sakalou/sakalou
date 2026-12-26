@@ -9,26 +9,34 @@ const photo = computed(
 );
 </script>
 <template>
-  <NodeViewWrapper class="not-prose group relative my-5 text-center" contenteditable="false">
+  <NodeViewWrapper class="not-prose group relative my-5" contenteditable="false">
     <MediaDragHandle label="Перетащить фотографию" />
-    <Photo
-      v-if="photo"
-      :photo="photo"
-      sizes="(max-width: 760px) 100vw, 700px"
-      class="mx-auto max-w-full"
-      :style="{ width: Math.min(700, (500 * photo.width) / photo.height) + 'px' }"
-    />
-    <div class="mt-2 flex items-center gap-2">
+    <div
+      class="max-w-full"
+      :style="{
+        width: photo ? Math.min(700, (500 * photo.width) / photo.height) + 'px' : undefined
+      }"
+    >
+      <div class="relative">
+        <Photo v-if="photo" :photo sizes="(max-width: 760px) 100vw, 700px" />
+        <p v-else class="bg-neutral-100 p-2 pr-10 text-sm">Фотография недоступна</p>
+        <button
+          type="button"
+          class="absolute right-0 bottom-0 grid size-8 cursor-pointer place-items-center bg-black/30 text-white hover:bg-black/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
+          title="Убрать фотографию из текста"
+          aria-label="Убрать фотографию из текста"
+          @click="deleteNode"
+        >
+          <SiteIcon name="trash" />
+        </button>
+      </div>
       <input
-        class="min-w-0 grow p-1 text-center text-sm"
+        class="mt-2 block w-full min-w-0 p-1 text-center text-sm"
         placeholder="Подпись к фото"
         aria-label="Подпись к фото"
         :value="node.attrs.caption"
         @input="updateAttributes({ caption: ($event.target as HTMLInputElement).value })"
       />
-      <button class="text-sm text-red-800" type="button" @click="deleteNode">
-        Убрать из текста
-      </button>
     </div>
   </NodeViewWrapper>
 </template>

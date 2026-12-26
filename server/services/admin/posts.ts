@@ -112,7 +112,6 @@ export async function saveArticle(db: Db, data: unknown) {
   const { id, editorRevision, publish, creationId, ...form } = parsed.data;
   if (form.trackIds.length) {
     if (
-      form.category !== 'rides' ||
       (await db.select({ id: tracks.id }).from(tracks).where(inArray(tracks.id, form.trackIds)))
         .length !== form.trackIds.length
     )

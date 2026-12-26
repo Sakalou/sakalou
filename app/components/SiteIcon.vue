@@ -4,6 +4,7 @@ defineProps<{
     | 'map-pin'
     | 'magnifying-glass-plus'
     | 'camera'
+    | 'trash'
     | 'arrows-pointing-out'
     | 'x-mark'
     | 'arrow-down-tray'
