@@ -137,7 +137,7 @@ onBeforeUnmount(() => {
       :class="
         docked
           ? 'fixed inset-y-0 right-0 z-30'
-          : 'relative -mx-4 mb-8 h-[clamp(280px,48svh,480px)] md:mx-0'
+          : 'relative -mx-4 mb-5 h-[clamp(280px,48svh,480px)] sm:mb-6 md:mx-0'
       "
       :style="docked ? { width: width + 'px' } : undefined"
     >

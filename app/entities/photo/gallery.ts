@@ -41,7 +41,7 @@ export function useGallery() {
       import('photoswipe/style.css')
     ]);
     if (disposed || current || (dialog && !dialog.open)) return;
-    const hasCaption = pictures.some((p) => p.caption);
+    const captionHeight = 52;
     const gallery = new PhotoSwipe({
       dataSource: pictures,
       appendToEl: dialog,
@@ -52,9 +52,9 @@ export function useGallery() {
       arrowNextTitle: 'Следующее фото',
       errorMsg: 'Не удалось загрузить фотографию',
       showHideAnimationType: 'fade',
-      paddingFn: () => ({
-        top: 44,
-        bottom: hasCaption ? 52 : 0,
+      paddingFn: (_, __, index) => ({
+        top: 0,
+        bottom: pictures[index]?.caption?.trim() ? captionHeight : 0,
         left: 0,
         right: 0
       })
@@ -77,10 +77,22 @@ export function useGallery() {
         appendTo: 'root',
         onInit(el) {
           el.className =
-            'absolute inset-x-0 bottom-2 mx-auto max-w-3xl px-4 text-center text-sm text-white pointer-events-none line-clamp-2';
+            'pointer-events-none absolute inset-x-0 bottom-0 mx-auto grid max-w-3xl items-center px-4 text-center text-sm text-white';
+          const text = document.createElement('span');
+          text.className = 'line-clamp-2';
+          el.append(text);
+          function alignCaption() {
+            const slide = gallery.currSlide;
+            if (!slide || !text.textContent) return;
+            const bottom = slide.pan.y + slide.height * slide.currZoomLevel;
+            el.style.height = Math.max(captionHeight, gallery.viewportSize.y - bottom) + 'px';
+          }
           gallery.on('change', () => {
-            el.textContent = pictures[gallery.currIndex]?.caption ?? '';
+            text.textContent = pictures[gallery.currIndex]?.caption?.trim() ?? '';
+            alignCaption();
           });
+          gallery.on('zoomPanUpdate', alignCaption);
+          gallery.on('resize', alignCaption);
         }
       })
     );

@@ -52,7 +52,7 @@ useHead({
 </script>
 
 <template>
-  <div class="flex flex-col gap-y-8">
+  <div class="flex flex-col gap-y-5 sm:gap-y-6">
     <GeneralBreadcrumbs :items="crumbs" />
     <PostArticle :post />
   </div>
