@@ -11,7 +11,7 @@ function move(index: number) {
 }
 </script>
 <template>
-  <fieldset class="panel space-y-4 p-5">
+  <fieldset class="min-w-0 space-y-4 pb-5">
     <h2 class="font-semibold">Ссылки на трек</h2>
     <div v-for="(link, i) in links" :key="i" class="space-y-2 border-b border-(--line) pb-3">
       <label class="field"

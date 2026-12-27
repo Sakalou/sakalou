@@ -84,7 +84,7 @@ onBeforeUnmount(clear);
       HEIF, HEIC, JPEG, PNG, WebP. После загрузки фото доступно по прямой ссылке, даже если статья
       ещё в черновиках.
     </p>
-    <section v-if="files.length" class="space-y-4 rounded-xl bg-[#f1f5f2] p-4 dark:bg-neutral-800">
+    <section v-if="files.length" class="space-y-4 bg-neutral-100 p-4 dark:bg-neutral-800">
       <div v-for="(item, i) in files" :key="item.url" class="flex items-center gap-3">
         <img
           :src="item.url"

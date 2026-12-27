@@ -182,7 +182,7 @@ async function removeDraft(post: (typeof rows.value)[number]) {
       <div
         v-for="p in rows"
         :key="p.id"
-        class="flex flex-wrap items-center gap-2 px-4 py-4 hover:bg-[#f9fbfa] sm:px-6 dark:hover:bg-neutral-700"
+        class="flex flex-wrap items-center gap-2 px-4 py-4 hover:bg-neutral-50 sm:px-6 dark:hover:bg-neutral-700"
       >
         <NuxtLink
           :to="{ path: '/admin/new', query: { draft: p.id } }"
@@ -199,7 +199,7 @@ async function removeDraft(post: (typeof rows.value)[number]) {
           <span
             v-else
             aria-hidden="true"
-            class="grid aspect-4/3 w-16 shrink-0 place-items-center rounded-lg bg-[#edf1ee] text-xl text-[#59766b] sm:w-24"
+            class="grid aspect-4/3 w-16 shrink-0 place-items-center rounded-lg bg-neutral-100 text-xl text-neutral-500 sm:w-24 dark:bg-neutral-800"
             >✎</span
           >
           <div class="min-w-0 grow">

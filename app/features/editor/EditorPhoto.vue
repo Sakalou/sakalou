@@ -3,28 +3,34 @@ import MediaDragHandle from './MediaDragHandle.vue';
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/vue-3';
 import { Photo } from '~/entities/photo';
 import type { PhotoMap } from '#shared/types/photo';
+const photoControl = 'z-10 size-8 place-items-center bg-black/30 text-white hover:bg-black/50';
 const props = defineProps<NodeViewProps>();
 const photo = computed(
   () => (props.extension.options.photos as PhotoMap)[props.node.attrs.photoId]
 );
 </script>
 <template>
-  <NodeViewWrapper class="not-prose group relative my-5" contenteditable="false">
-    <MediaDragHandle label="Перетащить фотографию" />
+  <NodeViewWrapper class="not-prose my-5" contenteditable="false">
     <div
       class="max-w-full"
       :style="{
         width: photo ? Math.min(700, (500 * photo.width) / photo.height) + 'px' : undefined
       }"
     >
-      <div class="relative">
+      <div class="grid grid-cols-1 [&>*]:col-start-1 [&>*]:row-start-1">
         <Photo v-if="photo" :photo sizes="(max-width: 760px) 100vw, 700px" />
-        <p v-else class="bg-neutral-100 p-2 pr-10 text-sm dark:bg-neutral-700">
+        <p v-else class="bg-neutral-100 px-10 py-2 text-sm dark:bg-neutral-700">
           Фотография недоступна
         </p>
+        <MediaDragHandle
+          label="Перетащить фотографию"
+          :class="photoControl"
+          class="hidden place-self-start sm:grid"
+        />
         <button
           type="button"
-          class="absolute right-0 bottom-0 grid size-8 cursor-pointer place-items-center bg-black/30 text-white hover:bg-black/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
+          :class="photoControl"
+          class="grid cursor-pointer place-self-end focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
           title="Убрать фотографию из текста"
           aria-label="Убрать фотографию из текста"
           @click="deleteNode"

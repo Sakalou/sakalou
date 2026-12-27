@@ -135,7 +135,12 @@ test('Миграция, изоляция черновика и одна пред
       marks: [{ type: 'link', attrs: { href: '/blog/test', target } }]
     }))
   };
-  const body = { ...first.body, content: [...first.body.content, links] };
+  const heading = {
+    type: 'heading',
+    attrs: { level: 3 },
+    content: [{ type: 'text', text: 'Третий уровень' }]
+  };
+  const body = { ...first.body, content: [...first.body.content, heading, links] };
   await saveArticle(db, {
     ...first,
     body,
@@ -166,7 +171,7 @@ test('Миграция, изоляция черновика и одна пред
     statusCode: 409
   });
   await saveArticle(db, { ...(await read()), publish: true });
-  assert.deepEqual((await publicPost())?.body.content.at(-1), links);
+  assert.deepEqual((await publicPost())?.body.content.slice(-2), [heading, links]);
   assert.deepEqual(await publicIds(), trackIds);
   const post = await publicPost();
   assert.deepEqual(post?.trackLinks, trackLinks);

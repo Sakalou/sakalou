@@ -6,7 +6,7 @@ useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Ред
     <SiteMasthead admin>
       <nav
         aria-label="Редакция"
-        class="flex flex-wrap gap-4 text-sm font-medium text-[#202b27] dark:text-neutral-100"
+        class="flex flex-wrap gap-4 text-sm font-medium text-neutral-950 dark:text-neutral-100"
       >
         <NuxtLink to="/admin" exact-active-class="text-(--accent) underline underline-offset-4"
           >Публикации</NuxtLink
@@ -19,24 +19,28 @@ useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Ред
         <a href="/" target="_blank" rel="noopener">Открыть сайт ↗</a>
       </nav>
     </SiteMasthead>
-    <main class="grow text-[#202b27] dark:text-neutral-100"><slot /></main>
+    <main class="grow text-neutral-950 dark:text-neutral-100"><slot /></main>
     <AppFooter admin />
   </div>
 </template>
 <style>
 .studio {
   color-scheme: light;
-  --accent: #176149;
+  --accent: var(--color-sky-700);
+  --action: var(--color-neutral-900);
+  --action-text: white;
   --surface: white;
-  --muted: #5d7067;
-  --field-line: #cfd9d3;
+  --muted: var(--color-neutral-600);
+  --field-line: var(--color-neutral-300);
   --error: #922f1e;
-  --hover: #f0f5f2;
-  --line: #dce2de;
+  --hover: var(--color-neutral-100);
+  --line: var(--color-neutral-200);
 }
 .dark .studio {
   color-scheme: dark;
-  --accent: #6ee7b7;
+  --accent: var(--color-sky-400);
+  --action: var(--color-neutral-100);
+  --action-text: var(--color-neutral-900);
   --surface: var(--color-neutral-800);
   --muted: var(--color-neutral-300);
   --field-line: var(--color-neutral-500);
@@ -53,7 +57,7 @@ useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Ред
   cursor: pointer;
 }
 .studio :focus-visible {
-  outline: 2px solid #228a6a;
+  outline: 2px solid var(--color-sky-500);
   outline-offset: 3px;
 }
 .studio .action,
@@ -71,12 +75,12 @@ useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Ред
   line-height: 1.4;
 }
 .studio .action {
-  background: #176149;
-  color: white;
-  border-color: #176149;
+  background: var(--action);
+  color: var(--action-text);
+  border-color: var(--action);
 }
 .studio .action:hover {
-  background: #124a38;
+  opacity: 0.85;
 }
 .studio .secondary:hover {
   background: var(--hover);
@@ -113,7 +117,7 @@ useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Ред
   font-size: 0.95rem;
 }
 .studio input[type='checkbox'] {
-  accent-color: #176149;
+  accent-color: var(--accent);
 }
 .studio .muted {
   color: var(--muted);

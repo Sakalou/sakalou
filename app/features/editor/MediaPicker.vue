@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { Photo } from '~/entities/photo';
 import type { PublicPhoto } from '#shared/types/photo';
-import { UploadPhotos, albumOptions } from '~/features/media';
+import EditorIcon from './EditorIcon.vue';
+import { slide, useGallery } from '~/entities/photo/gallery';
+import { UploadPhotos, albumOptions, writeAlbum, mediaError } from '~/features/media';
 export interface AlbumPosition {
   top: number;
   count: number;
@@ -10,24 +12,77 @@ export interface AlbumPosition {
 }
 const props = defineProps<{
   cover: boolean;
+  inline?: boolean;
   insertedPhotos: ReadonlySet<string>;
   initialAlbum: string;
   positions: Record<string, AlbumPosition>;
 }>();
 const emit = defineEmits<{
   pick: [photo: PublicPhoto];
+  dragPhoto: [photo: PublicPhoto | undefined];
   close: [];
   selectAlbum: [id: string];
   remember: [album: string, position: AlbumPosition];
 }>();
-const dialog = useTemplateRef('dialog');
+const dialog = useTemplateRef<HTMLElement>('dialog');
+const sentinel = useTemplateRef('sentinel');
+const hideUsed = ref(false);
+const showUpload = ref(false);
+const gallery = useGallery();
+const adding = ref(false);
+const visible = computed(() =>
+  hideUsed.value ? items.value.filter((photo) => !props.insertedPhotos.has(photo.id)) : items.value
+);
+const used = computed(
+  () => items.value.filter((photo) => props.insertedPhotos.has(photo.id)).length
+);
+const available = (photo: PublicPhoto) => props.cover || !props.insertedPhotos.has(photo.id);
+function drag(event: DragEvent, photo: PublicPhoto) {
+  if (!event.dataTransfer || !available(photo)) {
+    event.preventDefault();
+    return;
+  }
+  event.dataTransfer.effectAllowed = 'copy';
+  event.dataTransfer.setData('application/x-sakalou-photo', photo.id);
+  emit('dragPhoto', photo);
+}
+async function zoom(index: number) {
+  if (loading.value) return;
+  if (album.value && more.value) {
+    await load(false, undefined, true);
+    if (error.value) return;
+  }
+  await gallery(
+    visible.value.map((p) => slide(p, p.alt)),
+    dialog.value instanceof HTMLDialogElement ? dialog.value : undefined,
+    index
+  );
+}
+let observer: IntersectionObserver | undefined;
+let timer: ReturnType<typeof setTimeout>;
+function toggleUpload() {
+  showUpload.value = !showUpload.value;
+  if (showUpload.value && dialog.value) dialog.value.scrollTop = 0;
+}
+function scheduleRemember() {
+  clearTimeout(timer);
+  timer = setTimeout(remember, 200);
+}
+
 const grid = useTemplateRef('grid');
 const header = useTemplateRef('header');
 let shownAlbum = '';
 let shownQuery = '';
 function remember() {
   const el = dialog.value;
-  if (!el || !grid.value || !shownAlbum || shownQuery || !items.value.length || loading.value)
+  if (
+    !el?.clientHeight ||
+    !grid.value ||
+    !shownAlbum ||
+    shownQuery ||
+    !items.value.length ||
+    loading.value
+  )
     return;
   const edge = header.value?.getBoundingClientRect().bottom ?? 0;
   const anchor = Array.from(grid.value.children).find(
@@ -42,7 +97,7 @@ function remember() {
 }
 function restore(position?: AlbumPosition) {
   const el = dialog.value;
-  if (!el || !grid.value || !position || !Number.isFinite(position.top)) return;
+  if (!el?.clientHeight || !grid.value || !position || !Number.isFinite(position.top)) return;
   // Привязка к снимку сохраняет место при смене числа колонок.
   const anchor = Array.from(grid.value.children).find(
     (child) => child.getAttribute('data-photo') === position.anchor
@@ -56,6 +111,7 @@ function restore(position?: AlbumPosition) {
 }
 function close(photo?: PublicPhoto) {
   remember();
+  if (photo && !available(photo)) return;
   if (photo) emit('pick', photo);
   else emit('close');
 }
@@ -63,7 +119,7 @@ const search = ref('');
 const items = ref<PublicPhoto[]>([]);
 const loading = ref(false);
 const uploading = ref(false);
-const busy = computed(() => loading.value || uploading.value);
+const busy = computed(() => loading.value || uploading.value || adding.value);
 const error = ref('');
 const offset = ref(0);
 const more = ref(false);
@@ -73,7 +129,7 @@ const { data: albums, execute: loadAlbums } = useFetch('/api/admin/albums', {
   immediate: false
 });
 const options = computed(() => albumOptions(albums.value ?? []));
-async function load(reset = false) {
+async function load(reset = false, uploadedIds?: string[], rest = false) {
   if (loading.value) return;
   if (reset) {
     remember();
@@ -84,11 +140,15 @@ async function load(reset = false) {
     more.value = false;
     if (dialog.value) dialog.value.scrollTop = 0;
   }
-  const position = reset && shownAlbum && !shownQuery ? props.positions[shownAlbum] : undefined;
+  const position =
+    !uploadedIds && reset && shownAlbum && !shownQuery ? props.positions[shownAlbum] : undefined;
+  const albumSize = albums.value?.find((a) => a.id === album.value)?.count;
   const total =
-    position && position.top > 0 && Number.isSafeInteger(position.count)
-      ? Math.max(24, position.count)
-      : 24;
+    (rest || uploadedIds) && albumSize
+      ? albumSize
+      : position && position.top > 0 && Number.isSafeInteger(position.count)
+        ? Math.max(24, position.count)
+        : 24;
   loading.value = true;
   error.value = '';
   try {
@@ -100,11 +160,21 @@ async function load(reset = false) {
       });
       items.value.push(...page.items);
       offset.value += limit;
-      more.value = page.more;
+      more.value = page.more && page.items.length > 0;
       remaining -= limit;
     } while (remaining > 0 && more.value);
-    await nextTick();
-    restore(position);
+    if (reset) {
+      await nextTick();
+      restore(position);
+      if (uploadedIds && album.value && grid.value && dialog.value) {
+        const added = Array.from(grid.value.children).find((el) =>
+          uploadedIds.includes(el.getAttribute('data-photo') ?? '')
+        );
+        if (added && header.value)
+          dialog.value.scrollTop +=
+            added.getBoundingClientRect().top - header.value.getBoundingClientRect().bottom;
+      }
+    }
   } catch {
     error.value = 'Не удалось загрузить медиатеку. Повторите вход.';
   } finally {
@@ -115,13 +185,46 @@ function selectAlbum() {
   emit('selectAlbum', album.value);
   load(true);
 }
-function uploaded() {
-  // Новые фото доступны в общем списке. Запомненный выбор не сбрасываем.
-  search.value = album.value = '';
-  load(true);
+async function uploaded(ids: string[]) {
+  adding.value = true;
+  try {
+    if (album.value) await writeAlbum({ type: 'add', id: album.value, ids });
+    search.value = '';
+    showUpload.value = false;
+    await loadAlbums();
+    await load(true, ids);
+  } catch (e) {
+    error.value = 'Фото загружены в медиатеку. Не удалось добавить их в альбом. ' + mediaError(e);
+  } finally {
+    adding.value = false;
+  }
 }
+onBeforeRouteLeave(() => !uploading.value && !adding.value);
+watch(
+  sentinel,
+  (el, old) => {
+    if (old) observer?.unobserve(old);
+    if (el) observer?.observe(el);
+  },
+  { flush: 'post' }
+);
 onMounted(async () => {
-  dialog.value?.showModal();
+  if (dialog.value instanceof HTMLDialogElement) dialog.value.showModal();
+  if (props.inline && dialog.value) {
+    observer = new IntersectionObserver(
+      (entries) => {
+        if (
+          entries.some((entry) => entry.isIntersecting) &&
+          more.value &&
+          !busy.value &&
+          !error.value
+        )
+          void load();
+      },
+      { root: dialog.value, rootMargin: '240px' }
+    );
+  }
+  window.addEventListener('pagehide', remember);
   loading.value = true;
   await loadAlbums();
   if (album.value && albums.value && !albums.value.some((a) => a.id === album.value)) {
@@ -130,79 +233,140 @@ onMounted(async () => {
   }
   loading.value = false;
   await load(true);
-  window.addEventListener('pagehide', remember);
 });
-onBeforeUnmount(() => window.removeEventListener('pagehide', remember));
+onBeforeUnmount(() => {
+  clearTimeout(timer);
+  remember();
+  observer?.disconnect();
+  window.removeEventListener('pagehide', remember);
+});
 </script>
 <template>
-  <dialog
+  <component
+    :is="inline ? 'div' : 'dialog'"
     ref="dialog"
-    class="m-auto max-h-[90svh] w-[min(94vw,900px)] rounded-2xl bg-(--surface) text-inherit backdrop:bg-black/50"
+    :class="
+      inline
+        ? 'min-h-0 overflow-y-auto overscroll-contain px-1 pb-3'
+        : 'm-auto max-h-[90svh] w-[min(94vw,900px)] rounded-2xl bg-(--surface) text-inherit backdrop:bg-black/50'
+    "
+    @scroll.passive="scheduleRemember"
     @cancel.prevent="!busy && close()"
   >
     <div
       ref="header"
-      class="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-(--line) bg-(--surface) p-5"
+      class="sticky top-0 z-10 space-y-3 pb-3"
+      :class="inline ? 'bg-white dark:bg-neutral-900' : 'bg-(--surface) p-5'"
     >
-      <h2 class="text-xl font-semibold">{{ cover ? 'Выбрать обложку' : 'Вставить фотографию' }}</h2>
-      <button aria-label="Закрыть" :disabled="busy" class="px-2 text-2xl" @click="close()">
-        ×
-      </button>
-    </div>
-    <div class="space-y-5 p-5">
-      <div class="flex flex-wrap gap-3">
-        <label class="field min-w-0"
-          ><select
-            v-model="album"
-            aria-label="Альбом"
-            class="max-w-72"
-            :disabled="busy"
-            @change="selectAlbum"
-          >
-            <option value="">Все альбомы</option>
-            <option v-for="a in options" :key="a.id" :value="a.id">{{ a.label }}</option>
-          </select></label
-        >
-        <form class="flex grow gap-2" @submit.prevent="load(true)">
-          <label class="field grow"
-            ><input
-              v-model="search"
-              type="search"
-              maxlength="120"
-              aria-label="Поиск по описанию"
-              placeholder="Поиск по описанию" /></label
-          ><button class="secondary" :disabled="busy">Найти</button>
-        </form>
-      </div>
-      <UploadPhotos v-model:busy="uploading" :inert="loading" @uploaded="uploaded" />
-      <p v-if="error" role="alert" class="error">{{ error }}</p>
-      <p v-else-if="!busy && !items.length" class="muted">Нет подходящих фотографий.</p>
-      <div ref="grid" class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <button
-          v-for="photo in items"
-          :key="photo.id"
-          :data-photo="photo.id"
-          :disabled="busy"
-          class="group relative min-w-0 text-left"
-          @click="close(photo)"
-        >
-          <Photo
-            :photo="photo"
-            alt=""
-            sizes="195px"
-            fit="cover"
-            class="aspect-4/3 overflow-hidden rounded-lg group-hover:ring-2 group-hover:ring-emerald-700"
-          />
-          <span
-            v-if="insertedPhotos.has(photo.id)"
-            class="pointer-events-none absolute top-2 left-2 inline-flex items-center gap-1 rounded-md bg-emerald-900 px-2 py-1 text-xs font-medium text-white shadow-sm"
-          >
-            <span aria-hidden="true">✓</span> В тексте
-          </span>
-          <span class="mt-1 block truncate text-sm">{{ photo.alt }}</span>
+      <div v-if="!inline" class="flex items-center justify-between">
+        <h2 class="text-xl font-semibold">
+          {{ cover ? 'Выбрать обложку' : 'Вставить фотографию' }}
+        </h2>
+        <button aria-label="Закрыть" :disabled="busy" class="px-2 text-2xl" @click="close()">
+          ×
         </button>
       </div>
-      <button v-if="more" class="secondary" :disabled="busy" @click="load()">Показать ещё</button>
+      <label class="field"
+        ><select v-model="album" aria-label="Альбом" :disabled="busy" @change="selectAlbum">
+          <option value="">Все альбомы</option>
+          <option v-for="a in options" :key="a.id" :value="a.id">{{ a.label }}</option>
+        </select></label
+      >
+      <form class="flex gap-2" @submit.prevent="load(true)">
+        <label class="field min-w-0 grow"
+          ><input
+            v-model="search"
+            type="search"
+            maxlength="120"
+            aria-label="Поиск по описанию"
+            placeholder="Поиск по описанию"
+            :disabled="busy"
+            @search="!search && load(true)"
+        /></label>
+        <button
+          class="grid w-9 place-items-center rounded-lg border border-(--line)"
+          :disabled="busy"
+          title="Найти"
+          aria-label="Найти"
+        >
+          <EditorIcon name="MagnifyingGlass" />
+        </button>
+        <button
+          type="button"
+          class="grid w-9 place-items-center rounded-lg border border-(--line)"
+          :aria-expanded="showUpload"
+          title="Загрузить фото"
+          aria-label="Загрузить фото"
+          @click="toggleUpload"
+        >
+          <EditorIcon name="Plus" />
+        </button>
+      </form>
+      <div v-if="!cover" class="flex items-center gap-2 text-sm">
+        <label class="flex items-center gap-2"
+          ><input v-model="hideUsed" type="checkbox" />Скрыть вставленные</label
+        >
+        <span title="Вставлено из загруженных миниатюр" class="muted ml-auto"
+          >{{ used }} из {{ items.length }}{{ more ? '+' : '' }}</span
+        >
+      </div>
     </div>
-  </dialog>
+    <div class="space-y-3" :class="{ 'px-5 pb-5': !inline }">
+      <UploadPhotos
+        v-show="showUpload"
+        v-model:busy="uploading"
+        :inert="loading || adding"
+        @uploaded="uploaded"
+      />
+      <p v-if="error" role="alert" class="error">{{ error }}</p>
+      <p v-else-if="!busy && !visible.length && !more" class="muted">Нет подходящих фотографий.</p>
+      <div ref="grid" class="grid grid-cols-[repeat(auto-fill,minmax(min(156px,100%),1fr))] gap-1">
+        <div
+          v-for="(photo, index) in visible"
+          :key="photo.id"
+          :data-photo="photo.id"
+          class="group relative"
+        >
+          <button
+            class="block w-full overflow-hidden group-hover:opacity-90"
+            :class="{ 'cursor-grab active:cursor-grabbing': inline && available(photo) }"
+            :title="photo.alt"
+            :aria-label="photo.alt"
+            :disabled="!available(photo)"
+            :draggable="!!inline && available(photo)"
+            @dragstart="drag($event, photo)"
+            @dragend="emit('dragPhoto', undefined)"
+            @click="close(photo)"
+          >
+            <Photo
+              :photo="photo"
+              sizes="210px"
+              fit="cover"
+              alt=""
+              class="pointer-events-none aspect-4/3 select-none"
+            />
+          </button>
+          <span
+            v-if="insertedPhotos.has(photo.id)"
+            class="pointer-events-none absolute top-0 left-0 grid size-8 place-items-center bg-black/70 text-white"
+          >
+            <EditorIcon name="Check" /><span class="sr-only">В тексте</span>
+          </span>
+          <button
+            v-if="inline"
+            class="absolute top-0 right-0 grid size-8 place-items-center bg-black/70 text-white opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+            :aria-label="'Посмотреть: ' + photo.alt"
+            title="Посмотреть"
+            @click="zoom(index)"
+          >
+            <SiteIcon name="magnifying-glass-plus" />
+          </button>
+        </div>
+      </div>
+      <p v-if="busy && !uploading" class="muted" role="status">Загрузка…</p>
+      <button v-else-if="more" ref="sentinel" class="secondary" @click="load()">
+        Показать ещё
+      </button>
+    </div>
+  </component>
 </template>

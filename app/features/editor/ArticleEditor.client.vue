@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { EditorContent, useEditor, VueNodeViewRenderer } from '@tiptap/vue-3';
-import { Node, type JSONContent } from '@tiptap/core';
-import { AllSelection } from '@tiptap/pm/state';
+import { Plugin, AllSelection } from '@tiptap/pm/state';
+import { Mark, Extension, Node, type JSONContent } from '@tiptap/core';
+import EditorIcon from './EditorIcon.vue';
+import { useEditorPanel } from './useEditorPanel';
+import { addsDuplicate, insertPhoto } from './photoInsertion';
 import StarterKit from '@tiptap/starter-kit';
 import { Photo } from '~/entities/photo';
 import { photoIds, publicationError, type ArticleForm } from '#shared/admin/article';
@@ -51,6 +54,17 @@ function updateTracks(files: EditorTrack[]) {
 }
 const photos = reactive<PhotoMap>({});
 const picker = ref<'cover' | 'body'>();
+const { tabs, tab, collapsed, width, desktop, resize, openPanel, startResize, dragResize } =
+  useEditorPanel();
+const showPhotos = ref(false);
+let dragging: PublicPhoto | undefined;
+function rememberPickerAlbum(album: string) {
+  if (!showPhotos.value) lastAlbum.value = album;
+}
+function openPhotos() {
+  if (desktop.value) openPanel('photos');
+  else picker.value = 'body';
+}
 const insertedPhotos = computed(() => new Set(photoIds(form.body)));
 // Настройка редактора не входит в форму и не запускает автосохранение.
 const lastAlbum = ref('');
@@ -83,6 +97,10 @@ const preview = ref(false);
 const busy = ref(false);
 const ready = ref(!route.query.draft);
 
+watchEffect(() => {
+  if (ready.value && desktop.value && !collapsed.value && tab.value === 'photos')
+    showPhotos.value = true;
+});
 const status = ref<'published' | 'unpublished' | 'draft'>('draft');
 const locked = computed(() => status.value !== 'draft');
 const hasDraft = ref(false);
@@ -166,9 +184,10 @@ const photoNode = Node.create({
 const editor = useEditor({
   extensions: [
     StarterKit.configure({
-      heading: { levels: [2] },
+      heading: { levels: [2, 3] },
+      code: false,
       codeBlock: false,
-      dropcursor: { color: '#176149', width: 3 },
+      dropcursor: { color: 'var(--color-sky-600)', width: 3 },
       underline: false,
       link: {
         openOnClick: false,
@@ -176,6 +195,24 @@ const editor = useEditor({
         linkOnPaste: false,
         isAllowedUri: isArticleLink,
         HTMLAttributes: { target: '_blank', rel: 'noopener' }
+      }
+    }),
+    // Только для чтения и сохранения старого оформления, без команд и автозамены.
+    Mark.create({ name: 'code', excludes: '_', code: true, renderHTML: () => ['code', 0] }),
+    Extension.create({
+      name: 'uniquePhotos',
+      addProseMirrorPlugins() {
+        return [
+          new Plugin({
+            filterTransaction(tr, state) {
+              return (
+                !tr.docChanged ||
+                !['paste', 'drop'].includes(tr.getMeta('uiEvent')) ||
+                !addsDuplicate(state.doc, tr.doc)
+              );
+            }
+          })
+        ];
       }
     }),
     photoNode,
@@ -216,6 +253,17 @@ const editor = useEditor({
   ],
   content: form.body as JSONContent,
   editorProps: {
+    handleDOMEvents: {
+      drop(view, event) {
+        if (!dragging || event.dataTransfer?.getData('application/x-sakalou-photo') !== dragging.id)
+          return false;
+        event.preventDefault();
+        const point = view.posAtCoords({ left: event.clientX, top: event.clientY });
+        if (point) pick(dragging, point.pos);
+        dragging = undefined;
+        return true;
+      }
+    },
     handleKeyDown(_view, event) {
       if (
         !(event.metaKey || event.ctrlKey) ||
@@ -230,7 +278,7 @@ const editor = useEditor({
     ...clipboardProps(),
     attributes: {
       class:
-        'prose prose-lg max-w-none focus:outline-none min-h-[360px] py-5 sm:-mx-8 sm:px-8 prose-a:text-emerald-700 dark:prose-invert dark:prose-a:text-emerald-300',
+        'prose prose-base lg:prose-lg dark:prose-invert max-w-none min-h-[360px] focus:outline-none prose-p:max-w-3xl prose-ol:max-w-3xl prose-ul:max-w-3xl prose-h2:max-w-3xl prose-h2:font-raleway prose-h2:text-xl lg:prose-h2:text-2xl prose-h2:font-semibold prose-a:text-sky-600 prose-a:underline-offset-4 dark:prose-a:text-sky-300',
       'aria-label': 'Текст статьи'
     }
   },
@@ -249,7 +297,7 @@ function clearFormatting() {
   if (empty && $from.parent.isTextblock) {
     chain.setTextSelection({ from: $from.start(), to: $from.end() });
   }
-  chain.unsetBold().unsetItalic().unsetStrike().unsetCode();
+  chain.unsetBold().unsetItalic().unsetStrike().unsetMark('code');
   if (empty && $from.parent.isTextblock) chain.setTextSelection($from.pos);
   chain.clearNodes().run();
 }
@@ -312,15 +360,19 @@ onMounted(async () => {
   }
 });
 
-function pick(photo: PublicPhoto) {
-  photos[photo.id] = photo;
-  if (picker.value === 'cover') form.coverPhotoId = photo.id;
-  else
-    editor.value
-      ?.chain()
-      .focus()
-      .insertContent({ type: 'photo', attrs: { photoId: photo.id, caption: '' } })
-      .run();
+function pick(photo: PublicPhoto, position?: number) {
+  if (picker.value === 'cover') {
+    photos[photo.id] = photo;
+    form.coverPhotoId = photo.id;
+  } else {
+    const view = editor.value?.view;
+    if (!view) return;
+    const transaction = insertPhoto(view.state, photo.id, position);
+    if (!transaction) return;
+    photos[photo.id] = photo;
+    view.dispatch(transaction);
+    nextTick(() => view.focus());
+  }
   picker.value = undefined;
 }
 function copySeo() {
@@ -337,6 +389,7 @@ async function publishArticle() {
   const issue = publicationError(form);
   if (issue) {
     error.value = issue;
+    openPanel('article');
     if (issue.startsWith('Заполните') && seo.value) seo.value.open = true;
     return;
   }
@@ -433,7 +486,7 @@ async function publishArticle() {
   </div>
   <section
     v-if="ready && locked && !preview"
-    class="panel mb-5 flex flex-wrap items-center gap-3 p-4 text-sm"
+    class="mb-5 flex flex-wrap items-center gap-3 border-b border-(--line) pb-4 text-sm"
   >
     <span v-if="hasDraft" class="text-amber-900 dark:text-amber-300"
       >Есть неопубликованные изменения</span
@@ -494,185 +547,298 @@ async function publishArticle() {
   <div
     v-show="ready && !preview"
     :inert="busy"
-    class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]"
+    class="grid items-start gap-6"
+    :style="
+      desktop
+        ? {
+            gridTemplateColumns: collapsed
+              ? 'minmax(0,1fr) 36px'
+              : `minmax(0,1fr) min(${width}px, 56%)`
+          }
+        : undefined
+    "
   >
-    <section class="panel min-w-0 px-5 py-6 sm:px-9">
+    <section class="min-w-0">
       <textarea
         v-model="form.title"
         aria-label="Заголовок"
         placeholder="Заголовок статьи"
         maxlength="240"
         rows="2"
-        class="w-full resize-y font-raleway text-3xl font-bold placeholder:text-[#8e9b95]"
+        class="article-title w-full resize-y font-raleway text-2xl font-semibold placeholder:text-neutral-400 lg:text-4xl"
       />
       <div
         v-if="editor"
-        class="tools sticky top-0 z-10 flex flex-wrap gap-1 border-y border-(--line) bg-(--surface) py-2"
+        class="tools sticky top-0 z-10 mb-5 flex flex-wrap gap-0.5 border-y border-(--line) bg-white py-2 text-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
         role="toolbar"
         aria-label="Форматирование"
         @mousedown.prevent
       >
-        <button title="Отменить" @click="editor.chain().focus().undo().run()">↶</button>
-        <button title="Повторить" @click="editor.chain().focus().redo().run()">↷</button>
+        <button title="Отменить" aria-label="Отменить" @click="editor.chain().focus().undo().run()">
+          <EditorIcon name="ArrowUturnLeft" />
+        </button>
         <button
-          title="Подзаголовок"
-          :aria-pressed="editor.isActive('heading')"
+          title="Повторить"
+          aria-label="Повторить"
+          @click="editor.chain().focus().redo().run()"
+        >
+          <EditorIcon name="ArrowUturnRight" />
+        </button>
+        <span aria-hidden="true" class="mx-0.5 h-5 w-px self-center bg-(--line)" />
+        <button
+          title="Заголовок H2"
+          :aria-pressed="editor.isActive('heading', { level: 2 })"
+          aria-label="Заголовок H2"
           @click="editor.chain().focus().toggleHeading({ level: 2 }).run()"
         >
-          H2
+          <EditorIcon name="H2" />
         </button>
+        <button
+          title="Заголовок H3"
+          :aria-pressed="editor.isActive('heading', { level: 3 })"
+          aria-label="Заголовок H3"
+          @click="editor.chain().focus().toggleHeading({ level: 3 }).run()"
+        >
+          <EditorIcon name="H3" />
+        </button>
+        <span aria-hidden="true" class="mx-0.5 h-5 w-px self-center bg-(--line)" />
         <button
           title="Жирный"
           :aria-pressed="editor.isActive('bold')"
+          aria-label="Жирный"
           @click="editor.chain().focus().toggleBold().run()"
         >
-          <b>Ж</b>
+          <EditorIcon name="Bold" />
         </button>
         <button
           title="Курсив"
           :aria-pressed="editor.isActive('italic')"
+          aria-label="Курсив"
           @click="editor.chain().focus().toggleItalic().run()"
         >
-          <i>К</i>
+          <EditorIcon name="Italic" />
         </button>
         <button
           title="Зачёркнутый"
           :aria-pressed="editor.isActive('strike')"
+          aria-label="Зачёркнутый"
           @click="editor.chain().focus().toggleStrike().run()"
         >
-          <s>З</s>
+          <EditorIcon name="Strikethrough" />
         </button>
-        <button
-          title="Строчный код"
-          :aria-pressed="editor.isActive('code')"
-          @click="editor.chain().focus().toggleCode().run()"
-        >
-          &lt;/&gt;
-        </button>
+        <span aria-hidden="true" class="mx-0.5 h-5 w-px self-center bg-(--line)" />
         <button
           title="Маркированный список"
           :aria-pressed="editor.isActive('bulletList')"
+          aria-label="Маркированный список"
           @click="editor.chain().focus().toggleBulletList().run()"
         >
-          • Список
+          <EditorIcon name="ListBullet" />
         </button>
         <button
           title="Нумерованный список"
           :aria-pressed="editor.isActive('orderedList')"
+          aria-label="Нумерованный список"
           @click="editor.chain().focus().toggleOrderedList().run()"
         >
-          1. Список
+          <EditorIcon name="NumberedList" />
         </button>
         <button
           title="Цитата"
           :aria-pressed="editor.isActive('blockquote')"
+          aria-label="Цитата"
           @click="editor.chain().focus().toggleBlockquote().run()"
         >
-          ❝
+          <EditorIcon name="Quote" />
         </button>
         <button
           title="Горизонтальный разделитель"
+          aria-label="Горизонтальный разделитель"
           @click="editor.chain().focus().setHorizontalRule().run()"
         >
-          ―
+          <EditorIcon name="Minus" />
         </button>
-        <button title="Сбросить форматирование, сохранив ссылки" @click="clearFormatting">
-          Сбросить формат
+        <span aria-hidden="true" class="mx-0.5 h-5 w-px self-center bg-(--line)" />
+        <button
+          title="Сбросить форматирование, сохранив ссылки"
+          aria-label="Сбросить форматирование, сохранив ссылки"
+          @click="clearFormatting"
+        >
+          <EditorIcon name="Clear" />
         </button>
+        <span aria-hidden="true" class="mx-0.5 h-5 w-px self-center bg-(--line)" />
         <button
           title="Ссылка (Ctrl/⌘ + K)"
           :aria-pressed="editor.isActive('link')"
+          aria-label="Ссылка (Ctrl/⌘ + K)"
           @click="openLink"
         >
-          Ссылка
+          <EditorIcon name="Link" />
         </button>
-        <button class="text-(--accent)" @click="picker = 'body'">＋ Фото</button>
-        <button class="text-(--accent)" @click="youtubeOpen = true">＋ YouTube</button>
+        <button title="Вставить фотографию" aria-label="Вставить фотографию" @click="openPhotos">
+          <EditorIcon name="Photo" />
+        </button>
+        <button
+          title="Вставить видео YouTube"
+          aria-label="Вставить видео YouTube"
+          @click="youtubeOpen = true"
+        >
+          <EditorIcon name="VideoCamera" />
+        </button>
         <p v-if="linkHint" role="alert" class="error w-full">
           Поставьте курсор в текст или выделите слова внутри одного абзаца без кода.
         </p>
       </div>
       <EditorContent :editor="editor" class="editor-area" />
     </section>
-    <aside class="grid min-w-0 gap-4">
-      <div class="panel space-y-4 p-5">
-        <h2 class="font-semibold">Параметры статьи</h2>
-        <label class="field"
-          >Раздел<select v-model="form.category" :disabled="locked || importing">
-            <option value="blog">Блог</option>
-            <option value="rides">Велоотчёты</option>
-          </select></label
-        >
-        <label class="field"
-          >Адрес<input
-            v-model.trim="form.slug"
-            :readonly="locked"
-            placeholder="minsk-brest"
-            maxlength="160"
-            autocapitalize="off"
-          /><small>/{{ form.category }}/{{ form.slug || '…' }}</small></label
-        >
-        <label class="field"
-          >{{ form.category === 'rides' ? 'Дата поездки' : 'Дата статьи'
-          }}<input v-model="form.date" type="date" @input="dateEdited = true"
-        /></label>
-
-        <label class="field"
-          >Описание для карточки<textarea v-model="form.description" rows="3" />
-        </label>
-        <label class="flex items-start gap-2 text-sm"
-          ><input v-model="form.showPhotoLocations" class="mt-1" type="checkbox" />Показывать
-          разрешённые координаты фотографий</label
-        >
-      </div>
-      <TrackLinks v-model="form.trackLinks" />
-      <TrackImport
-        v-model:date="form.date"
-        v-model:corrections="form.trackOverrides"
-        v-model:importing="importing"
-        :files="trackFiles"
-        :auto-date="form.category === 'rides' && !dateEdited && newArticle && !locked"
-        @update:files="updateTracks"
+    <aside v-if="desktop && collapsed" class="sticky top-4">
+      <button
+        class="grid size-9 place-items-center hover:bg-(--hover)"
+        title="Развернуть панель"
+        aria-label="Развернуть панель"
+        @click="collapsed = false"
+      >
+        <EditorIcon name="ChevronDoubleLeft" />
+      </button>
+    </aside>
+    <aside v-show="!desktop || !collapsed" class="relative min-w-0 self-stretch">
+      <button
+        v-if="desktop"
+        class="panel-resizer absolute top-0 -left-5 h-full w-4 touch-none select-none before:mx-auto before:block before:h-full before:w-px before:bg-(--line) hover:before:bg-neutral-400"
+        aria-label="Ширина панели"
+        title="Перетащите для изменения ширины"
+        @pointerdown.prevent="startResize"
+        @pointermove="dragResize"
+        @keydown.left.prevent="resize(width + 20)"
+        @keydown.right.prevent="resize(width - 20)"
+        @dblclick="resize(360)"
       />
-      <div class="panel grid gap-3 p-5">
-        <h2 class="font-semibold">Обложка</h2>
-        <Photo
-          v-if="cover"
-          :photo="cover"
-          fit="cover"
-          sizes="300px"
-          class="aspect-4/3 overflow-hidden rounded-lg"
-        />
-        <button class="secondary" @click="picker = 'cover'">
-          {{ cover ? 'Заменить обложку' : 'Выбрать обложку' }}
-        </button>
-      </div>
-      <details ref="seo" class="panel p-5">
-        <summary class="font-semibold">Поиск и соцсети</summary>
-        <div class="mt-4 grid gap-4">
-          <button class="secondary" @click="copySeo">Скопировать из статьи</button>
-          <label class="field"
-            >Заголовок для поиска<input v-model="form.seoTitle" /><small
-              >{{ form.seoTitle.length }} знаков · ориентир 50–60</small
-            ></label
+      <div class="flex min-w-0 flex-col gap-3 lg:sticky lg:top-3 lg:h-[calc(100dvh-1.5rem)]">
+        <div class="flex items-center gap-1 border-b border-(--line)">
+          <template v-for="(label, key) in tabs" :key="key">
+            <button
+              v-if="desktop || key !== 'photos'"
+              class="border-b-2 px-3 py-2 text-sm font-medium"
+              :class="
+                tab === key || (!desktop && key === 'article' && tab === 'photos')
+                  ? 'border-current text-neutral-950 dark:text-white'
+                  : 'border-transparent text-neutral-500 dark:text-neutral-400'
+              "
+              :aria-pressed="tab === key || (!desktop && key === 'article' && tab === 'photos')"
+              @click="openPanel(key)"
+            >
+              {{ label }}
+            </button>
+          </template>
+          <button
+            v-if="desktop"
+            title="Свернуть панель"
+            aria-label="Свернуть панель"
+            class="ml-auto p-2"
+            @click="collapsed = true"
           >
-          <label class="field"
-            >Описание для поиска<textarea v-model="form.seoDescription" rows="3" /><small
-              >{{ form.seoDescription.length }} знаков · ориентир 120–160</small
-            ></label
-          >
-          <label class="field"
-            >Заголовок для соцсетей<input v-model="form.socialTitle" /><small
-              >{{ form.socialTitle.length }} знаков · ориентир до 70</small
-            ></label
-          >
-          <label class="field"
-            >Описание для соцсетей<textarea v-model="form.socialDescription" rows="3" /><small
-              >{{ form.socialDescription.length }} знаков · ориентир до 200</small
-            ></label
-          >
+            <EditorIcon name="ChevronDoubleRight" />
+          </button>
         </div>
-      </details>
+        <MediaPicker
+          v-if="showPhotos"
+          v-show="desktop && tab === 'photos'"
+          inline
+          :cover="false"
+          :initial-album="lastAlbum"
+          :positions="positions"
+          :inserted-photos="insertedPhotos"
+          @remember="rememberPosition"
+          @select-album="lastAlbum = $event"
+          @pick="pick"
+          @drag-photo="dragging = $event"
+        />
+        <div
+          v-show="tab === 'article' || (!desktop && tab === 'photos')"
+          class="divide-y divide-(--line) overflow-y-auto px-1 pb-1"
+        >
+          <div class="space-y-4 pb-5">
+            <h2 class="font-semibold">Параметры статьи</h2>
+            <label class="field"
+              >Раздел<select v-model="form.category" :disabled="locked || importing">
+                <option value="blog">Блог</option>
+                <option value="rides">Велоотчёты</option>
+              </select></label
+            >
+            <label class="field"
+              >Адрес<input
+                v-model.trim="form.slug"
+                :readonly="locked"
+                placeholder="minsk-brest"
+                maxlength="160"
+                autocapitalize="off"
+              /><small>/{{ form.category }}/{{ form.slug || '…' }}</small></label
+            >
+            <label class="field"
+              >{{ form.category === 'rides' ? 'Дата поездки' : 'Дата статьи'
+              }}<input v-model="form.date" type="date" @input="dateEdited = true"
+            /></label>
+
+            <label class="field"
+              >Описание для карточки<textarea v-model="form.description" rows="3" />
+            </label>
+            <label class="flex items-start gap-2 text-sm"
+              ><input v-model="form.showPhotoLocations" class="mt-1" type="checkbox" />Показывать
+              разрешённые координаты фотографий</label
+            >
+          </div>
+          <div class="grid gap-3 py-5">
+            <h2 class="font-semibold">Обложка</h2>
+            <Photo
+              v-if="cover"
+              :photo="cover"
+              fit="cover"
+              sizes="300px"
+              class="aspect-4/3 overflow-hidden"
+            />
+            <button class="secondary" @click="picker = 'cover'">
+              {{ cover ? 'Заменить обложку' : 'Выбрать обложку' }}
+            </button>
+          </div>
+          <details ref="seo" class="py-5">
+            <summary class="font-semibold">Поиск и соцсети</summary>
+            <div class="mt-4 grid gap-4">
+              <button class="secondary" @click="copySeo">Скопировать из статьи</button>
+              <label class="field"
+                >Заголовок для поиска<input v-model="form.seoTitle" /><small
+                  >{{ form.seoTitle.length }} знаков · ориентир 50–60</small
+                ></label
+              >
+              <label class="field"
+                >Описание для поиска<textarea v-model="form.seoDescription" rows="3" /><small
+                  >{{ form.seoDescription.length }} знаков · ориентир 120–160</small
+                ></label
+              >
+              <label class="field"
+                >Заголовок для соцсетей<input v-model="form.socialTitle" /><small
+                  >{{ form.socialTitle.length }} знаков · ориентир до 70</small
+                ></label
+              >
+              <label class="field"
+                >Описание для соцсетей<textarea v-model="form.socialDescription" rows="3" /><small
+                  >{{ form.socialDescription.length }} знаков · ориентир до 200</small
+                ></label
+              >
+            </div>
+          </details>
+        </div>
+        <div v-show="tab === 'tracks'" class="divide-y divide-(--line) overflow-y-auto px-1 pb-1">
+          <TrackLinks v-model="form.trackLinks" />
+          <TrackImport
+            v-model:date="form.date"
+            v-model:corrections="form.trackOverrides"
+            v-model:importing="importing"
+            :files="trackFiles"
+            :auto-date="form.category === 'rides' && !dateEdited && newArticle && !locked"
+            @update:files="updateTracks"
+          />
+        </div>
+      </div>
     </aside>
   </div>
   <LinkDialog
@@ -695,25 +861,38 @@ async function publishArticle() {
     :inserted-photos="insertedPhotos"
     :cover="picker === 'cover'"
     @remember="rememberPosition"
-    @select-album="lastAlbum = $event"
+    @select-album="rememberPickerAlbum"
     @close="picker = undefined"
     @pick="pick"
   />
 </template>
 <style scoped>
 .tools button {
-  padding: 0.35rem 0.6rem;
+  padding: 0.375rem;
   border-radius: 0.35rem;
   font-size: 0.95rem;
 }
-.tools button:hover,
+.editor-area :deep(.tiptap:focus-visible),
+.article-title:focus-visible {
+  outline: none;
+}
+button.panel-resizer {
+  cursor: col-resize;
+}
+.tools button:hover {
+  background: var(--hover);
+}
 .tools button[aria-pressed='true'] {
-  background: #e8f2ed;
-  color: #12583f;
+  background: var(--color-neutral-200);
+  color: black;
+}
+.dark .tools button[aria-pressed='true'] {
+  background: var(--color-neutral-600);
+  color: white;
 }
 .editor-area :deep(.tiptap p.is-empty:first-child)::before {
   content: 'Начните писать…';
-  color: #889691;
+  color: var(--color-neutral-400);
   float: left;
   pointer-events: none;
   height: 0;

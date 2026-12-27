@@ -42,7 +42,7 @@ const inline = z.union([
 const paragraph = z.object({ type: z.literal('paragraph'), content: z.array(inline).optional() });
 const heading = z.object({
   type: z.literal('heading'),
-  attrs: z.object({ level: z.literal(2) }),
+  attrs: z.object({ level: z.union([z.literal(2), z.literal(3)]) }),
   content: z.array(inline).optional()
 });
 const photo = z.object({

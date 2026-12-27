@@ -250,7 +250,7 @@ onBeforeRouteLeave(() => !uploading.value);
               :photo="photo"
               sizes="(max-width:600px) 45vw,220px"
               fit="cover"
-              class="aspect-4/3 overflow-hidden rounded-lg group-hover:ring-2 group-hover:ring-emerald-700"
+              class="aspect-4/3 overflow-hidden group-hover:opacity-90"
             />
             <span class="mt-2 block truncate text-sm">{{ photo.alt }}</span>
           </button>
@@ -258,7 +258,7 @@ onBeforeRouteLeave(() => !uploading.value);
             v-if="view !== 'trash'"
             v-model="selected"
             type="checkbox"
-            class="absolute top-2 left-2 size-5 cursor-pointer accent-[#176149]"
+            class="absolute top-2 left-2 size-5 cursor-pointer accent-(--accent)"
             :aria-label="'Выбрать ' + photo.alt"
             :value="photo.id"
             :disabled="selected.length >= 500 && !selected.includes(photo.id)"

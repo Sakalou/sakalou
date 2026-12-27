@@ -94,7 +94,7 @@ function apply(remove = false) {
       <div>
         <button
           type="button"
-          class="text-sm text-emerald-800 underline dark:text-emerald-300"
+          class="text-sm text-sky-600 underline dark:text-sky-300"
           :aria-expanded="searching"
           @click="toggleSearch"
         >
@@ -119,7 +119,7 @@ function apply(remove = false) {
               v-for="post in matches"
               :key="post.path"
               type="button"
-              class="block w-full rounded p-2 text-left text-sm break-words hover:bg-emerald-50 dark:hover:bg-neutral-700"
+              class="block w-full rounded p-2 text-left text-sm break-words hover:bg-neutral-100 dark:hover:bg-neutral-700"
               @click="choose(post)"
             >
               {{ post.title

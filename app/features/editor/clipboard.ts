@@ -12,7 +12,7 @@ export function cleanClipboardHtml(html: string) {
   root
     .querySelectorAll('script,style,meta,link,iframe,object,embed,img,svg,video,audio,[hidden]')
     .forEach((node) => node.remove());
-  for (const heading of root.querySelectorAll('h1,h3,h4,h5,h6')) {
+  for (const heading of root.querySelectorAll('h1,h4,h5,h6')) {
     const h2 = template.ownerDocument.createElement('h2');
     h2.append(...heading.childNodes);
     heading.replaceWith(h2);

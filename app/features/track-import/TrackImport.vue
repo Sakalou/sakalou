@@ -119,7 +119,7 @@ function reset(key: Metric) {
 }
 </script>
 <template>
-  <section class="panel grid min-w-0 gap-4 p-5">
+  <section class="grid min-w-0 gap-4 pt-5">
     <div class="flex items-center justify-between">
       <h2 class="font-semibold">Треки поездки</h2>
       <button

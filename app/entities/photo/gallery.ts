@@ -34,7 +34,7 @@ export function useGallery() {
     disposed = true;
     current?.destroy();
   });
-  return async (pictures: Slide[], dialog?: HTMLDialogElement) => {
+  return async (pictures: Slide[], dialog?: HTMLDialogElement, index = 0) => {
     if (!pictures.length || current) return;
     const [{ default: PhotoSwipe }] = await Promise.all([
       import('photoswipe'),
@@ -44,6 +44,7 @@ export function useGallery() {
     const captionHeight = 52;
     const gallery = new PhotoSwipe({
       dataSource: pictures,
+      index,
       appendToEl: dialog,
       mainClass: 'not-prose',
       closeTitle: 'Закрыть фотографию',
