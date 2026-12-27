@@ -137,12 +137,12 @@ onBeforeUnmount(() => window.removeEventListener('pagehide', remember));
 <template>
   <dialog
     ref="dialog"
-    class="m-auto max-h-[90svh] w-[min(94vw,900px)] rounded-2xl bg-white text-inherit backdrop:bg-black/50"
+    class="m-auto max-h-[90svh] w-[min(94vw,900px)] rounded-2xl bg-(--surface) text-inherit backdrop:bg-black/50"
     @cancel.prevent="!busy && close()"
   >
     <div
       ref="header"
-      class="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-gray-200 bg-white p-5"
+      class="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-(--line) bg-(--surface) p-5"
     >
       <h2 class="text-xl font-semibold">{{ cover ? 'Выбрать обложку' : 'Вставить фотографию' }}</h2>
       <button aria-label="Закрыть" :disabled="busy" class="px-2 text-2xl" @click="close()">

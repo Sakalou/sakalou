@@ -19,7 +19,9 @@ const photo = computed(
     >
       <div class="relative">
         <Photo v-if="photo" :photo sizes="(max-width: 760px) 100vw, 700px" />
-        <p v-else class="bg-neutral-100 p-2 pr-10 text-sm">Фотография недоступна</p>
+        <p v-else class="bg-neutral-100 p-2 pr-10 text-sm dark:bg-neutral-700">
+          Фотография недоступна
+        </p>
         <button
           type="button"
           class="absolute right-0 bottom-0 grid size-8 cursor-pointer place-items-center bg-black/30 text-white hover:bg-black/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"

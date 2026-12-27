@@ -58,7 +58,7 @@ onBeforeUnmount(stop);
     draggable="true"
     data-drag-handle
     :title="label"
-    class="absolute top-0 -left-8 hidden h-9 w-8 cursor-grab items-center justify-center rounded-md text-neutral-500 opacity-0 transition-opacity select-none group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-emerald-50 hover:text-emerald-800 active:cursor-grabbing sm:flex"
+    class="absolute top-0 -left-8 hidden h-9 w-8 cursor-grab items-center justify-center rounded-md text-neutral-500 opacity-0 transition-opacity select-none group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-emerald-50 hover:text-emerald-800 active:cursor-grabbing sm:flex dark:text-neutral-400 dark:hover:bg-neutral-700 dark:hover:text-emerald-300"
     @dragstart="start"
   >
     <svg viewBox="0 0 16 24" class="pointer-events-none h-6 w-4 fill-current" aria-hidden="true">

@@ -94,7 +94,7 @@ function apply(remove = false) {
       <div>
         <button
           type="button"
-          class="text-sm text-emerald-800 underline"
+          class="text-sm text-emerald-800 underline dark:text-emerald-300"
           :aria-expanded="searching"
           @click="toggleSearch"
         >
@@ -119,10 +119,13 @@ function apply(remove = false) {
               v-for="post in matches"
               :key="post.path"
               type="button"
-              class="block w-full rounded p-2 text-left text-sm break-words hover:bg-emerald-50"
+              class="block w-full rounded p-2 text-left text-sm break-words hover:bg-emerald-50 dark:hover:bg-neutral-700"
               @click="choose(post)"
             >
-              {{ post.title }}<span class="block text-xs text-neutral-500">{{ post.path }}</span>
+              {{ post.title
+              }}<span class="block text-xs text-neutral-500 dark:text-neutral-400">{{
+                post.path
+              }}</span>
             </button>
           </div>
         </div>
@@ -137,7 +140,7 @@ function apply(remove = false) {
       <div class="flex flex-wrap items-center justify-end gap-3">
         <button
           v-if="existing"
-          class="mr-auto text-sm text-red-800"
+          class="mr-auto text-sm text-(--error)"
           type="button"
           @click="apply(true)"
         >

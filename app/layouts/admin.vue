@@ -2,39 +2,51 @@
 useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Редакция' });
 </script>
 <template>
-  <div class="studio min-h-screen bg-[#f6f7f4] text-[#202b27]">
-    <header class="border-b border-[#dde3de] bg-white">
-      <div
-        class="mx-auto flex max-w-[1350px] flex-wrap items-center justify-between gap-4 px-5 py-4 md:px-10"
+  <div class="studio mx-auto flex w-full max-w-[1350px] grow flex-col gap-y-12 px-5 md:px-10">
+    <SiteMasthead admin>
+      <nav
+        aria-label="Редакция"
+        class="flex flex-wrap gap-4 text-sm font-medium text-[#202b27] dark:text-neutral-100"
       >
-        <NuxtLink to="/admin" class="flex items-center gap-3 font-raleway text-xl font-bold"
-          ><SiteIcon name="hat" class="h-7 w-11" />Сакалоў
-          <span
-            class="hidden border-l border-gray-300 pl-3 font-ibm-plex-sans text-sm font-normal text-gray-500 sm:block"
-            >Редакция</span
-          ></NuxtLink
+        <NuxtLink to="/admin" exact-active-class="text-(--accent) underline underline-offset-4"
+          >Публикации</NuxtLink
         >
-        <nav aria-label="Редакция" class="flex flex-wrap gap-4 text-sm font-medium">
-          <NuxtLink to="/admin" exact-active-class="text-[#176149] underline underline-offset-4"
-            >Публикации</NuxtLink
-          >
-          <NuxtLink
-            to="/admin/media"
-            exact-active-class="text-[#176149] underline underline-offset-4"
-            >Медиатека</NuxtLink
-          >
-          <a href="/" target="_blank" rel="noopener">Открыть сайт ↗</a>
-        </nav>
-      </div>
-    </header>
-    <main class="mx-auto max-w-[1350px] px-5 py-7 md:px-10 md:py-10"><slot /></main>
+        <NuxtLink
+          to="/admin/media"
+          exact-active-class="text-(--accent) underline underline-offset-4"
+          >Медиатека</NuxtLink
+        >
+        <a href="/" target="_blank" rel="noopener">Открыть сайт ↗</a>
+      </nav>
+    </SiteMasthead>
+    <main class="grow text-[#202b27] dark:text-neutral-100"><slot /></main>
+    <AppFooter admin />
   </div>
 </template>
 <style>
 .studio {
   color-scheme: light;
-  --green: #176149;
+  --accent: #176149;
+  --surface: white;
+  --muted: #5d7067;
+  --field-line: #cfd9d3;
+  --error: #922f1e;
+  --hover: #f0f5f2;
   --line: #dce2de;
+}
+.dark .studio {
+  color-scheme: dark;
+  --accent: #6ee7b7;
+  --surface: var(--color-neutral-800);
+  --muted: var(--color-neutral-300);
+  --field-line: var(--color-neutral-500);
+  --error: var(--color-red-300);
+  --hover: var(--color-neutral-700);
+  --line: var(--color-neutral-700);
+}
+.studio dialog {
+  background: var(--surface);
+  color: inherit;
 }
 .studio button,
 .studio summary {
@@ -52,22 +64,22 @@ useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Ред
   gap: 0.45rem;
   border: 1px solid var(--line);
   border-radius: 0.55rem;
-  background: white;
+  background: var(--surface);
   padding: 0.6rem 1rem;
   font-weight: 500;
   font-size: 0.92rem;
   line-height: 1.4;
 }
 .studio .action {
-  background: var(--green);
+  background: #176149;
   color: white;
-  border-color: var(--green);
+  border-color: #176149;
 }
 .studio .action:hover {
   background: #124a38;
 }
 .studio .secondary:hover {
-  background: #f0f5f2;
+  background: var(--hover);
 }
 .studio button:disabled {
   opacity: 0.5;
@@ -76,7 +88,7 @@ useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Ред
 .studio .panel {
   border: 1px solid var(--line);
   border-radius: 0.9rem;
-  background: white;
+  background: var(--surface);
 }
 .studio .field {
   display: grid;
@@ -85,30 +97,30 @@ useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Ред
   font-weight: 500;
 }
 .studio .field small {
-  color: #5d7067;
+  color: var(--muted);
   font-weight: 400;
   font-size: 0.78rem;
 }
 .studio .field :is(input:not([type='checkbox']), textarea, select) {
-  border: 1px solid #cfd9d3;
+  border: 1px solid var(--field-line);
   border-radius: 0.5rem;
   padding: 0.55rem 0.7rem;
   width: 100%;
   min-width: 0;
-  background: #fff;
-  color: #1b2822;
+  background: var(--surface);
+  color: inherit;
   font-weight: 400;
   font-size: 0.95rem;
 }
 .studio input[type='checkbox'] {
-  accent-color: var(--green);
+  accent-color: #176149;
 }
 .studio .muted {
-  color: #5d7067;
+  color: var(--muted);
   font-size: 0.88rem;
 }
 .studio .error {
-  color: #922f1e;
+  color: var(--error);
   font-size: 0.93rem;
 }
 </style>

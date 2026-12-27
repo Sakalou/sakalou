@@ -147,8 +147,8 @@ onBeforeRouteLeave(() => !uploading.value);
         class="border-b-2 py-2 text-sm font-medium"
         :class="
           !albumId && key === view
-            ? 'border-[#176149] text-[#176149]'
-            : 'border-transparent text-gray-600'
+            ? 'border-(--accent) text-(--accent)'
+            : 'border-transparent text-gray-600 dark:text-neutral-400'
         "
         :to="{ path: '/admin/media', query: { view: key === 'all' ? undefined : key } }"
         >{{ label }}</NuxtLink

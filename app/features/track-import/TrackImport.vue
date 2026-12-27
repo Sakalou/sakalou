@@ -139,16 +139,16 @@ function reset(key: Metric) {
         <li
           v-for="(file, i) in files"
           :key="file.id"
-          class="min-w-0 border-b border-neutral-200 pb-3 text-sm"
+          class="min-w-0 border-b border-(--line) pb-3 text-sm"
         >
           <div class="font-medium break-all">{{ i + 1 }}. {{ file.name }}</div>
           <div class="muted">
             {{ file.data.date ?? 'Без даты' }} · {{ file.data.distance.toFixed(2) }} км
           </div>
-          <div class="mt-1 flex items-center gap-4 text-[#176149]">
+          <div class="mt-1 flex items-center gap-4 text-(--accent)">
             <a :href="'/api/admin/tracks/' + file.id" download>Скачать GPX</a>
             <button v-if="i" @click="moveUp(i)">↑ Выше</button>
-            <button class="ml-auto text-red-800" @click="remove(i)">Убрать</button>
+            <button class="ml-auto text-(--error)" @click="remove(i)">Убрать</button>
           </div>
         </li>
       </ol>
@@ -181,7 +181,7 @@ function reset(key: Metric) {
         </label>
         <button
           v-if="corrections[key] !== undefined"
-          class="text-sm text-[#176149]"
+          class="text-sm text-(--accent)"
           @click="reset(key)"
         >
           ↶ Вернуть {{ stats[key]?.toFixed(digits) ?? 'исходное значение' }}

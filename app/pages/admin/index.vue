@@ -161,7 +161,9 @@ async function removeDraft(post: (typeof rows.value)[number]) {
         :key="key"
         class="border-b-2 py-2 font-medium"
         :class="
-          tab === key ? 'border-[#176149] text-[#176149]' : 'border-transparent text-gray-500'
+          tab === key
+            ? 'border-(--accent) text-(--accent)'
+            : 'border-transparent text-gray-500 dark:text-neutral-400'
         "
         :aria-pressed="tab === key"
         @click="tab = key"
@@ -175,12 +177,12 @@ async function removeDraft(post: (typeof rows.value)[number]) {
       Не удалось загрузить записи. <button class="secondary" @click="refresh()">Повторить</button>
     </div>
     <p v-else-if="status !== 'success'" role="status">Загрузка…</p>
-    <div v-else class="panel divide-y divide-[#e3e8e4]">
+    <div v-else class="panel divide-y divide-(--line)">
       <p v-if="!rows.length" class="muted p-8">Нет подходящих записей</p>
       <div
         v-for="p in rows"
         :key="p.id"
-        class="flex flex-wrap items-center gap-2 px-4 py-4 hover:bg-[#f9fbfa] sm:px-6"
+        class="flex flex-wrap items-center gap-2 px-4 py-4 hover:bg-[#f9fbfa] sm:px-6 dark:hover:bg-neutral-700"
       >
         <NuxtLink
           :to="{ path: '/admin/new', query: { draft: p.id } }"
@@ -206,8 +208,10 @@ async function removeDraft(post: (typeof rows.value)[number]) {
               {{ CATEGORY_NAMES[p.category] }} · {{ formatDate(p.date)
               }}<span v-if="sort === 'updated'"> · Изменено {{ formatDate(p.updatedAt) }}</span>
             </div>
-            <span v-if="p.status === 'draft'" class="text-sm text-amber-900">Черновик</span>
-            <span v-else class="text-sm text-[#176149]"
+            <span v-if="p.status === 'draft'" class="text-sm text-amber-900 dark:text-amber-300"
+              >Черновик</span
+            >
+            <span v-else class="text-sm text-(--accent)"
               >{{ tabs[p.status]
               }}<span v-if="p.hasDraft"> · Есть неопубликованные изменения</span></span
             >
@@ -217,12 +221,12 @@ async function removeDraft(post: (typeof rows.value)[number]) {
           v-if="p.status === 'published'"
           :to="'/' + p.category + '/' + p.slug"
           target="_blank"
-          class="ml-auto text-sm text-[#176149]"
+          class="ml-auto text-sm text-(--accent)"
           >Открыть на сайте ↗</NuxtLink
         >
         <button
           v-if="p.status === 'draft'"
-          class="ml-auto p-2 text-sm text-red-800 hover:underline"
+          class="ml-auto p-2 text-sm text-(--error) hover:underline"
           :aria-label="'Удалить черновик «' + p.title + '»'"
           :disabled="!!deleting"
           @click="removeDraft(p)"

@@ -30,13 +30,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <header class="flex w-full max-w-5xl items-center justify-between pt-4 sm:pt-6">
-    <NuxtLink to="/" class="flex items-center gap-2 font-raleway">
-      <SiteIcon name="hat" class="h-8 w-12" />
-      <span class="text-xl font-medium">Сакалоў</span>
-    </NuxtLink>
+  <SiteMasthead class="max-w-5xl">
     <a v-if="isAdmin" href="/admin" class="text-sm text-sky-700 hover:underline dark:text-sky-400"
       >Редакция</a
     >
-  </header>
+  </SiteMasthead>
 </template>

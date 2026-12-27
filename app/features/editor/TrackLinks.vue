@@ -13,7 +13,7 @@ function move(index: number) {
 <template>
   <fieldset class="panel space-y-4 p-5">
     <h2 class="font-semibold">Ссылки на трек</h2>
-    <div v-for="(link, i) in links" :key="i" class="space-y-2 border-b border-neutral-300 pb-3">
+    <div v-for="(link, i) in links" :key="i" class="space-y-2 border-b border-(--line) pb-3">
       <label class="field"
         >Адрес<input
           type="url"

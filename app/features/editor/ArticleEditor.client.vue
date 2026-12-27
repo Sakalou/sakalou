@@ -230,7 +230,7 @@ const editor = useEditor({
     ...clipboardProps(),
     attributes: {
       class:
-        'prose prose-lg max-w-none focus:outline-none min-h-[360px] py-5 sm:-mx-8 sm:px-8 prose-a:text-emerald-700',
+        'prose prose-lg max-w-none focus:outline-none min-h-[360px] py-5 sm:-mx-8 sm:px-8 prose-a:text-emerald-700 dark:prose-invert dark:prose-a:text-emerald-300',
       'aria-label': 'Текст статьи'
     }
   },
@@ -435,13 +435,15 @@ async function publishArticle() {
     v-if="ready && locked && !preview"
     class="panel mb-5 flex flex-wrap items-center gap-3 p-4 text-sm"
   >
-    <span v-if="hasDraft" class="text-amber-900">Есть неопубликованные изменения</span>
+    <span v-if="hasDraft" class="text-amber-900 dark:text-amber-300"
+      >Есть неопубликованные изменения</span
+    >
     <a
       v-if="status === 'published'"
       :href="'/' + form.category + '/' + form.slug"
       target="_blank"
       rel="noopener"
-      class="text-[#176149]"
+      class="text-(--accent)"
       >Открыть на сайте ↗</a
     >
     <button
@@ -478,8 +480,12 @@ async function publishArticle() {
     </button>
     <span v-if="dirty" class="muted">Для управления версиями сначала сохраните изменения.</span>
   </section>
-  <p v-if="problem" role="alert" class="error mb-4 rounded-lg bg-red-50 p-3">{{ problem }}</p>
-  <p v-if="error" role="alert" class="error mb-4 rounded-lg bg-red-50 p-3">{{ error }}</p>
+  <p v-if="problem" role="alert" class="error mb-4 rounded-lg bg-red-50 p-3 dark:bg-red-950">
+    {{ problem }}
+  </p>
+  <p v-if="error" role="alert" class="error mb-4 rounded-lg bg-red-50 p-3 dark:bg-red-950">
+    {{ error }}
+  </p>
   <div v-if="ready && preview" class="-mx-1 md:-mx-6">
     <div class="mx-auto max-w-5xl">
       <PostArticle :post="previewPost" :preview-ids="form.trackIds" />
@@ -501,7 +507,7 @@ async function publishArticle() {
       />
       <div
         v-if="editor"
-        class="tools sticky top-0 z-10 flex flex-wrap gap-1 border-y border-[#e1e6e3] bg-white py-2"
+        class="tools sticky top-0 z-10 flex flex-wrap gap-1 border-y border-(--line) bg-(--surface) py-2"
         role="toolbar"
         aria-label="Форматирование"
         @mousedown.prevent
@@ -580,8 +586,8 @@ async function publishArticle() {
         >
           Ссылка
         </button>
-        <button class="text-[#176149]" @click="picker = 'body'">＋ Фото</button>
-        <button class="text-[#176149]" @click="youtubeOpen = true">＋ YouTube</button>
+        <button class="text-(--accent)" @click="picker = 'body'">＋ Фото</button>
+        <button class="text-(--accent)" @click="youtubeOpen = true">＋ YouTube</button>
         <p v-if="linkHint" role="alert" class="error w-full">
           Поставьте курсор в текст или выделите слова внутри одного абзаца без кода.
         </p>

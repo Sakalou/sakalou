@@ -64,7 +64,7 @@ async function save(remove = false) {
         <button
           v-if="album"
           type="button"
-          class="ml-auto text-sm text-red-800"
+          class="ml-auto text-sm text-(--error)"
           :disabled="busy"
           @click="save(true)"
         >

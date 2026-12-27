@@ -102,7 +102,7 @@ async function save(type: 'trash' | 'restore' | 'edit' | 'cover') {
     @cancel.prevent="close"
   >
     <header
-      class="sticky top-0 z-10 flex items-center justify-between border-b border-gray-200 bg-white px-5 py-3"
+      class="sticky top-0 z-10 flex items-center justify-between border-b border-(--line) bg-(--surface) px-5 py-3"
     >
       <h2 class="text-xl font-semibold">Фотография</h2>
       <button class="secondary" :disabled="busy" @click="close">Закрыть</button>
@@ -150,7 +150,7 @@ async function save(type: 'trash' | 'restore' | 'edit' | 'cover') {
                 Изменения применятся сразу во всех статьях. Показ координат также должен быть
                 разрешён в статье.
               </p>
-              <div v-if="album" class="grid gap-2 border-t border-gray-200 pt-4">
+              <div v-if="album" class="grid gap-2 border-t border-(--line) pt-4">
                 <h3 class="font-semibold">{{ album.title }}</h3>
                 <label class="field"
                   >Подпись в альбоме<textarea v-model="caption" maxlength="1000" />
@@ -174,7 +174,7 @@ async function save(type: 'trash' | 'restore' | 'edit' | 'cover') {
               </div>
               <button class="action" :disabled="!alt.trim() || !dirty">Сохранить изменения</button>
             </form>
-            <section class="space-y-2 border-t border-gray-200 pt-4 text-sm">
+            <section class="space-y-2 border-t border-(--line) pt-4 text-sm">
               <h3 class="font-semibold">Где используется</h3>
               <p v-for="u in data.usages" :key="u.id + u.slot">
                 {{ u.title }} · {{ labels[u.slot]
@@ -187,7 +187,7 @@ async function save(type: 'trash' | 'restore' | 'edit' | 'cover') {
               </p>
               <template v-if="!data.usages.length && !data.memberships.length"
                 ><p>Фото нигде не используется.</p>
-                <button class="text-red-800 underline" :disabled="dirty" @click="save('trash')">
+                <button class="text-(--error) underline" :disabled="dirty" @click="save('trash')">
                   В корзину
                 </button></template
               >
