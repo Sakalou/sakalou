@@ -77,7 +77,7 @@ export function useGallery() {
         appendTo: 'root',
         onInit(el) {
           el.className =
-            'pointer-events-none absolute inset-x-0 bottom-0 mx-auto grid max-w-3xl items-center px-4 text-center text-sm text-white';
+            'pointer-events-none absolute inset-x-0 mx-auto max-w-3xl px-4 pt-2 text-center text-sm text-white';
           const text = document.createElement('span');
           text.className = 'line-clamp-2';
           el.append(text);
@@ -85,7 +85,7 @@ export function useGallery() {
             const slide = gallery.currSlide;
             if (!slide || !text.textContent) return;
             const bottom = slide.pan.y + slide.height * slide.currZoomLevel;
-            el.style.height = Math.max(captionHeight, gallery.viewportSize.y - bottom) + 'px';
+            el.style.top = Math.round(bottom) + 'px';
           }
           gallery.on('change', () => {
             text.textContent = pictures[gallery.currIndex]?.caption?.trim() ?? '';

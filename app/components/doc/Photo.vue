@@ -13,9 +13,10 @@ const props = defineProps<{
 }>();
 const openPhoto = useGallery();
 const locate = inject(locatePhoto, undefined);
+const frame = useTemplateRef('frame');
 const pin = computed(() => {
   const s = props.source;
-  return 'id' in s ? (s.location ? s.id : null) : s.latlng ? s.file : null;
+  return locate && ('id' in s ? s.location : s.latlng);
 });
 
 // Пересчитываем ограничения высоты в ширину, чтобы sizes и CSS совпадали.
@@ -30,7 +31,12 @@ const sizes = computed(() => 'min(' + width.value + ', 100vw)');
 </script>
 <template>
   <figure class="flex flex-col items-start gap-2">
-    <div class="photo-frame not-prose relative max-w-full" :style="{ width }">
+    <div
+      ref="frame"
+      :data-map-photo="pin ? '' : undefined"
+      class="photo-frame not-prose relative max-w-full"
+      :style="{ width }"
+    >
       <Photo
         v-if="'id' in source"
         :photo="source"
@@ -60,7 +66,7 @@ const sizes = computed(() => 'min(' + width.value + ', 100vw)');
           class="grid size-8 cursor-pointer place-items-center hover:bg-black/30 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
           title="Показать место съёмки на карте"
           aria-label="Показать место съёмки на карте"
-          @click="locate(pin)"
+          @click="frame && locate(frame)"
         >
           <SiteIcon name="map-pin" />
         </button>

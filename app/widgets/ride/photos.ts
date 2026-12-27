@@ -4,10 +4,9 @@ import type { Coordinate } from '#shared/ride';
 import { slide, type Slide } from '~/entities/photo/gallery';
 
 export interface MapPhoto extends Slide {
-  key: string;
   position: Coordinate;
 }
-export const locatePhoto: InjectionKey<(key: string) => void> = Symbol('locatePhoto');
+export const locatePhoto: InjectionKey<(frame: HTMLElement) => void> = Symbol('locatePhoto');
 
 export function mapPhotos(post: Post) {
   const result: MapPhoto[] = [];
@@ -19,13 +18,11 @@ export function mapPhotos(post: Post) {
           const photo = post.photos[a.photoId];
           if (photo?.location)
             result.push({
-              key: photo.id,
               position: [photo.location.lat, photo.location.lng],
               ...slide(photo, a.caption)
             });
         } else if (a.latlng) {
           result.push({
-            key: a.file,
             position: a.latlng,
             ...slide({ ...a, category: post.category, slug: post.slug }, a.caption)
           });

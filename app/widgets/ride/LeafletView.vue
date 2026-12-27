@@ -5,7 +5,12 @@ import 'leaflet/dist/leaflet.css';
 import type { Geometry } from '#shared/ride';
 import type { MapPhoto } from './photos';
 
-const props = defineProps<{ lines: Geometry; pictures: MapPhoto[]; inline: boolean }>();
+const props = defineProps<{
+  lines: Geometry;
+  pictures: MapPhoto[];
+  displayed: number[];
+  inline: boolean;
+}>();
 const emit = defineEmits<{ photo: [indices: number[]] }>();
 const root = useTemplateRef('root');
 const { maptilerKey } = useRuntimeConfig().public;
@@ -66,7 +71,6 @@ function locate(index: number) {
   const marker = markers[index];
   if (!marker || !map) return;
   userView = true;
-  if (!map.hasLayer(photos)) photos.addTo(map);
   clearHighlight();
   highlighted = marker;
   document.addEventListener('pointerdown', clearHighlight, true);
@@ -175,10 +179,12 @@ onMounted(() => {
   }
   if (!props.lines.length) props.pictures.forEach((photo) => bounds.extend(photo.position));
   function refreshMarkers() {
+    clearHighlight();
     photos.clearLayers();
     markers.length = 0;
-    const groups = groupPhotos(props.pictures.map((p) => view.project(p.position)));
-    for (const indices of groups) {
+    const points = props.displayed.map((index) => view.project(props.pictures[index]!.position));
+    for (const group of groupPhotos(points)) {
+      const indices = group.map((i) => props.displayed[i]!);
       const first = indices[0]!;
       const photo = props.pictures[first]!;
       const count = indices.length;
@@ -205,15 +211,10 @@ onMounted(() => {
     }
   }
   view.on('zoomend', refreshMarkers);
-  const overlays: Record<string, L.Layer> = {};
-  if (props.pictures.length) {
-    photos.addTo(view);
-    overlays['Фотографии'] = photos;
-  }
-  if (props.pictures.length || maptilerKey) {
-    const control = L.control
-      .layers(maptilerKey ? layers : {}, overlays, { position: 'topleft' })
-      .addTo(view);
+  photos.addTo(view);
+  watch(() => props.displayed, refreshMarkers);
+  if (maptilerKey) {
+    const control = L.control.layers(layers, {}, { position: 'topleft' }).addTo(view);
     const button = control.getContainer()?.querySelector('a');
     if (button) button.innerHTML = controlIcon('layers');
     button?.setAttribute('title', 'Слои карты');

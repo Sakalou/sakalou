@@ -9,6 +9,7 @@ const props = defineProps<{
   previewIds?: string[];
   hasTrack: boolean;
   pictures: MapPhoto[];
+  visible: number[];
 }>();
 const sidebar = inject<Ref<number>>('ride-sidebar', ref(0));
 const viewport = ref(0);
@@ -18,7 +19,19 @@ const wide = computed(() => !props.previewIds && viewport.value >= 1024);
 const docked = computed(() => props.hasTrack && wide.value && enabled.value);
 const clamp = (width: number) => Math.max(256, Math.min(width, viewport.value - 768));
 const width = computed(() => clamp(preferred.value ?? viewport.value - 1024));
-const fullscreen = ref(false);
+const dialogMode = ref<'photo' | 'fullscreen'>();
+const showAll = ref(false);
+const selected = ref<number>();
+const followArticle = computed(() => docked.value && !dialogMode.value);
+const displayed = computed(() => {
+  if (selected.value !== undefined) return [selected.value];
+  if (showAll.value) return props.pictures.map((_, index) => index);
+  return followArticle.value ? props.visible : [];
+});
+const cameraTitle = computed(() => {
+  if (!showAll.value) return 'Показать все фото на карте';
+  return followArticle.value ? 'Показывать только фото на экране' : 'Скрыть фото на карте';
+});
 const modal = useTemplateRef('modal');
 const openGallery = useGallery();
 const leaflet = useTemplateRef('leaflet');
@@ -93,26 +106,28 @@ async function load() {
     failure.value = true;
   }
 }
-function expand() {
-  fullscreen.value = true;
+function expand(mode: 'photo' | 'fullscreen') {
+  dialogMode.value = mode;
   modal.value?.showModal();
   sync();
 }
 function close() {
-  fullscreen.value = false;
+  dialogMode.value = undefined;
+  selected.value = undefined;
+  pending.value = undefined;
   sync();
 }
-function locate(key: string) {
-  const index = props.pictures.findIndex((p) => p.key === key);
-  if (index < 0) return;
+function locate(index: number) {
   pending.value = index;
-  if (!docked.value) expand();
-  else sync();
+  if (!docked.value) {
+    selected.value = index;
+    expand('photo');
+  } else sync();
 }
 defineExpose({ locate });
 function openPhoto(indices: number[]) {
   const pictures = indices.flatMap((i) => props.pictures[i] ?? []);
-  void openGallery(pictures, fullscreen.value ? (modal.value ?? undefined) : undefined);
+  void openGallery(pictures, dialogMode.value ? (modal.value ?? undefined) : undefined);
 }
 onMounted(() => {
   try {
@@ -135,13 +150,22 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <div class="not-prose text-sm">
-    <dialog ref="modal" aria-label="Карта поездки" class="ride-dialog" @close="close" />
+    <dialog
+      ref="modal"
+      aria-label="Карта поездки"
+      class="ride-dialog"
+      :class="{ 'ride-dialog-photo': dialogMode === 'photo' }"
+      @click.self="modal?.close()"
+      @close="close"
+    />
     <div
-      v-if="hasTrack || fullscreen"
+      v-if="hasTrack || dialogMode"
       :class="
-        docked
-          ? 'fixed inset-y-0 right-0 z-30'
-          : 'relative -mx-4 mb-5 h-[clamp(280px,48svh,480px)] sm:mb-6 md:mx-0'
+        !hasTrack
+          ? 'contents'
+          : docked
+            ? 'fixed inset-y-0 right-0 z-30'
+            : 'relative -mx-4 mb-5 h-[clamp(280px,48svh,480px)] sm:mb-6 md:mx-0'
       "
       :style="docked ? { width: width + 'px' } : undefined"
     >
@@ -165,14 +189,15 @@ onBeforeUnmount(() => {
           class="h-14 w-1 rounded-full bg-neutral-600 ring-2 ring-white dark:bg-neutral-500 dark:ring-transparent"
         />
       </div>
-      <Teleport v-if="modal" :to="modal" :disabled="!fullscreen">
+      <Teleport v-if="modal" :to="modal" :disabled="!dialogMode">
         <div class="relative isolate h-full w-full overflow-hidden bg-neutral-100 text-neutral-900">
           <LeafletView
             v-if="lines"
             ref="leaflet"
             :lines
             :pictures
-            :inline="!docked && !fullscreen"
+            :displayed
+            :inline="!docked && !dialogMode"
             @photo="openPhoto"
           />
           <div v-else class="grid h-full place-content-center gap-2 text-center" role="status">
@@ -185,7 +210,17 @@ onBeforeUnmount(() => {
           </div>
           <div class="absolute top-3 right-3 flex gap-2">
             <button
-              v-if="wide && !fullscreen"
+              v-if="pictures.length && dialogMode !== 'photo'"
+              class="map-action"
+              aria-label="Все фотографии на карте"
+              :aria-pressed="showAll"
+              :title="cameraTitle"
+              @click="showAll = !showAll"
+            >
+              <SiteIcon name="camera" />
+            </button>
+            <button
+              v-if="wide && !dialogMode"
               class="map-action"
               :aria-label="docked ? 'Убрать карту в начало отчёта' : 'Закрепить карту справа'"
               :title="docked ? 'Убрать карту в начало отчёта' : 'Закрепить карту справа'"
@@ -194,11 +229,11 @@ onBeforeUnmount(() => {
               <SiteIcon :name="docked ? 'map-top' : 'map-side'" />
             </button>
             <button
-              v-if="!fullscreen"
+              v-if="!dialogMode"
               class="map-action"
               title="Развернуть карту"
               aria-label="Развернуть карту"
-              @click="expand"
+              @click="expand('fullscreen')"
             >
               <SiteIcon name="arrows-pointing-out" />
             </button>
@@ -223,6 +258,13 @@ onBeforeUnmount(() => {
   border: 0;
   margin: 0;
 }
+@media (min-width: 1024px) {
+  .ride-dialog-photo {
+    width: calc(100% - 64px);
+    height: calc(100% - 64px);
+    margin: auto;
+  }
+}
 html:has(.ride-dialog[open]) {
   overflow: hidden;
 }
@@ -245,5 +287,13 @@ html:has(.ride-dialog[open]) {
   &:is(:hover, :focus-visible):not(.leaflet-disabled) {
     background: #e0f2fe;
   }
+}
+.map-action[aria-pressed='true'] {
+  color: white;
+  background: #0369a1;
+}
+.map-action[aria-pressed]:is(:hover, :focus-visible) {
+  color: #075985;
+  background: #e0f2fe;
 }
 </style>
