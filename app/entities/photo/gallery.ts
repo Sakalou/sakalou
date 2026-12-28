@@ -27,14 +27,19 @@ export function slide(source: Source, caption?: string) {
 }
 export type Slide = ReturnType<typeof slide>;
 
+// В предпросмотре PhotoSwipe должен находиться в том же модальном слое, что и статья.
+export const galleryDialog: InjectionKey<Readonly<Ref<HTMLDialogElement | null>>> =
+  Symbol('galleryDialog');
+
 export function useGallery() {
+  const parent = inject(galleryDialog, undefined);
   let current: PhotoSwipe | undefined;
   let disposed = false;
   onBeforeUnmount(() => {
     disposed = true;
     current?.destroy();
   });
-  return async (pictures: Slide[], dialog?: HTMLDialogElement, index = 0) => {
+  return async (pictures: Slide[], dialog = parent?.value ?? undefined, index = 0) => {
     if (!pictures.length || current) return;
     const [{ default: PhotoSwipe }] = await Promise.all([
       import('photoswipe'),

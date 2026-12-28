@@ -20,10 +20,13 @@ useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Ред
       </nav>
     </SiteMasthead>
     <main class="grow text-neutral-950 dark:text-neutral-100"><slot /></main>
-    <AppFooter admin />
+    <footer aria-hidden="true" class="h-12 sm:h-14" />
   </div>
 </template>
 <style>
+.studio > main:has(.article-editor) + footer {
+  display: none;
+}
 .studio {
   color-scheme: light;
   --accent: var(--color-sky-700);

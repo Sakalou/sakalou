@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { EditorContent, useEditor, VueNodeViewRenderer } from '@tiptap/vue-3';
 import { Plugin, AllSelection } from '@tiptap/pm/state';
-import { Mark, Extension, Node, type JSONContent } from '@tiptap/core';
+import { Mark, Extension, Node as TiptapNode, type JSONContent } from '@tiptap/core';
+import ArticlePreview from './ArticlePreview.vue';
 import EditorIcon from './EditorIcon.vue';
 import { useEditorPanel } from './useEditorPanel';
 import { addsDuplicate, insertPhoto } from './photoInsertion';
@@ -94,6 +95,21 @@ watch([lastAlbum, () => form.id], ([album, id]) => {
 });
 const cover = computed(() => (form.coverPhotoId ? photos[form.coverPhotoId] : undefined));
 const preview = ref(false);
+const menu = useTemplateRef<HTMLDetailsElement>('menu');
+function closeMenu(event?: Event) {
+  if (!menu.value?.open || (event?.target instanceof Node && menu.value.contains(event.target)))
+    return;
+  menu.value.open = false;
+  if (!event) menu.value.querySelector('summary')?.focus();
+}
+onMounted(() => {
+  document.addEventListener('pointerdown', closeMenu);
+  document.addEventListener('focusin', closeMenu);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', closeMenu);
+  document.removeEventListener('focusin', closeMenu);
+});
 const busy = ref(false);
 const ready = ref(!route.query.draft);
 
@@ -113,6 +129,7 @@ const confirmations = {
   republish: 'Вернуть на сайт последнюю опубликованную версию без правок из черновика?'
 };
 async function change(action: keyof typeof confirmations) {
+  closeMenu();
   if (dirty.value || busy.value || !window.confirm(`«${form.title}». ${confirmations[action]}`))
     return;
   busy.value = true;
@@ -140,6 +157,14 @@ const { dirty, saving, conflict, problem, savedAt, flush, published } = useAutos
   hasDraft,
   importing
 );
+const saveLabel = computed(() => {
+  if (!ready.value) return '';
+  if (busy.value || saving.value) return 'Сохранение…';
+  if (conflict.value) return 'Конфликт версий';
+  if (dirty.value) return problem.value ? 'Повторить сохранение' : 'Не сохранено';
+  if (savedAt.value) return 'Сохранено в ' + savedAt.value;
+  return form.id ? 'Сохранено' : '';
+});
 const seo = useTemplateRef('seo');
 const linkOpen = ref(false);
 const youtubeOpen = ref(false);
@@ -155,7 +180,7 @@ function openLink() {
   linkHint.value = !$from.parent.isTextblock || !$from.sameParent($to) || instance.isActive('code');
   linkOpen.value = !linkHint.value;
 }
-const photoNode = Node.create({
+const photoNode = TiptapNode.create({
   name: 'photo',
   group: 'block',
   atom: true,
@@ -216,7 +241,7 @@ const editor = useEditor({
       }
     }),
     photoNode,
-    Node.create({
+    TiptapNode.create({
       name: 'youtube',
       draggable: true,
       group: 'block',
@@ -432,120 +457,147 @@ async function publishArticle() {
     busy.value = false;
   }
   if (tab && !tab.closed) tab.location.replace('/' + form.category + '/' + form.slug);
-  else preview.value = false;
 }
 </script>
 <template>
-  <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
-    <div>
-      <NuxtLink :to="listPath" class="muted">← Публикации</NuxtLink>
-      <h1 class="mt-1 font-raleway text-2xl font-bold">
+  <div class="sticky top-0 z-30 mb-5 bg-white dark:bg-neutral-900">
+    <div
+      class="grid h-(--editor-bar) grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 border-b border-(--line) text-sm sm:gap-x-4 lg:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
+    >
+      <NuxtLink :to="listPath" class="flex items-center gap-1.5 hover:underline"
+        ><EditorIcon name="ArrowLeft" />Публикации</NuxtLink
+      >
+      <h1 class="truncate border-l border-(--line) pl-2 text-(--muted) sm:pl-4">
         {{
-          preview
-            ? 'Предпросмотр'
-            : locked
-              ? status === 'published'
-                ? 'На сайте'
-                : 'Снято с публикации'
-              : form.id
-                ? 'Черновик'
-                : 'Новая статья'
+          !ready
+            ? 'Редактор'
+            : status === 'published'
+              ? 'На сайте'
+              : status === 'unpublished'
+                ? 'Снято с публикации'
+                : form.id
+                  ? 'Черновик'
+                  : 'Новая статья'
         }}
+        <span v-if="locked && (hasDraft || dirty)" class="text-amber-900 dark:text-amber-300">
+          · Есть правки</span
+        >
       </h1>
+      <span class="max-w-36 truncate text-right lg:max-w-none" aria-live="polite">
+        <button
+          v-if="saveLabel"
+          class="save-status px-1 py-2 tabular-nums enabled:underline enabled:underline-offset-4 enabled:hover:no-underline disabled:text-(--muted)"
+          :disabled="busy || importing || saving || conflict || !ready || !dirty"
+          :title="dirty ? 'Сохранить черновик (⌘S / Ctrl+S)' : undefined"
+          @click="flush()"
+        >
+          {{ saveLabel }}
+        </button>
+      </span>
+      <div class="col-span-3 flex items-center justify-end gap-2 lg:col-span-1">
+        <button
+          class="grid size-8 place-items-center rounded hover:bg-(--hover)"
+          title="Предпросмотр"
+          aria-label="Предпросмотр"
+          aria-haspopup="dialog"
+          :disabled="!ready || busy || importing"
+          @click="preview = true"
+        >
+          <EditorIcon name="Eye" />
+        </button>
+        <button
+          class="action"
+          :disabled="
+            busy || importing || saving || conflict || !ready || (locked && !dirty && !hasDraft)
+          "
+          @click="publishArticle"
+        >
+          Опубликовать<span v-if="locked" class="hidden sm:inline">изменения</span>
+        </button>
+        <details
+          v-if="ready && locked"
+          ref="menu"
+          class="relative"
+          @keydown.esc.prevent="closeMenu()"
+        >
+          <summary
+            class="grid size-9 list-none place-items-center rounded hover:bg-(--hover) [&::-webkit-details-marker]:hidden"
+            title="Другие действия"
+            aria-label="Другие действия"
+          >
+            <EditorIcon name="EllipsisHorizontal" />
+          </summary>
+          <div
+            class="absolute top-full right-0 mt-1 grid max-h-[60dvh] w-72 max-w-[85vw] gap-1 overflow-y-auto rounded-lg border border-(--line) bg-(--surface) p-2 shadow-lg [&>*]:rounded [&>*]:px-3 [&>*]:py-2 [&>a:hover]:bg-(--hover) [&>button:enabled:hover]:bg-(--hover)"
+          >
+            <a
+              v-if="status === 'published'"
+              :href="'/' + form.category + '/' + form.slug"
+              target="_blank"
+              rel="noopener"
+              class="text-(--accent)"
+              @click="closeMenu()"
+              >Открыть на сайте ↗</a
+            >
+            <button
+              v-if="hasDraft"
+              class="text-left"
+              :disabled="busy || importing || dirty || saving || conflict"
+              @click="change('discard')"
+            >
+              Отменить правки
+            </button>
+            <button
+              v-else-if="hasPrevious"
+              class="text-left"
+              :disabled="busy || importing || dirty || saving || conflict"
+              @click="change('restore')"
+            >
+              Восстановить предыдущую версию в черновик
+            </button>
+            <button
+              v-if="status === 'published'"
+              class="text-left"
+              :disabled="busy || importing || dirty || saving || conflict"
+              @click="change('unpublish')"
+            >
+              Снять с публикации
+            </button>
+            <button
+              v-else
+              class="text-left"
+              :disabled="busy || importing || dirty || saving || conflict"
+              @click="change('republish')"
+            >
+              Вернуть последнюю публикацию
+            </button>
+            <span v-if="dirty" class="muted"
+              >Для управления версиями сначала сохраните изменения.</span
+            >
+          </div>
+        </details>
+      </div>
     </div>
-    <div class="flex flex-wrap items-center gap-2">
-      <span class="muted mr-2" aria-live="polite">{{
-        saving || busy
-          ? 'Сохранение…'
-          : dirty
-            ? 'Есть несохранённые изменения'
-            : savedAt
-              ? 'Сохранено в ' + savedAt
-              : ''
-      }}</span>
-      <button class="secondary" :disabled="!ready || busy || importing" @click="preview = !preview">
-        {{ preview ? 'Редактировать' : 'Предпросмотр' }}
-      </button>
-      <button
-        class="secondary"
-        :disabled="busy || importing || saving || conflict || !ready || !dirty"
-        @click="flush()"
-      >
-        Сохранить черновик
-      </button>
-      <button
-        class="action"
-        :disabled="
-          busy || importing || saving || conflict || !ready || (locked && !dirty && !hasDraft)
-        "
-        @click="publishArticle"
-      >
-        {{ locked ? 'Опубликовать изменения' : 'Опубликовать' }}
-      </button>
+    <div
+      v-if="problem || error"
+      class="editor-alerts flex h-16 flex-col overflow-y-auto bg-red-50 px-3 py-1 dark:bg-red-950"
+    >
+      <p v-if="problem" role="alert" class="error my-auto">
+        {{ problem }}
+      </p>
+      <p v-if="error" role="alert" class="error my-auto">
+        {{ error }}
+      </p>
     </div>
   </div>
-  <section
-    v-if="ready && locked && !preview"
-    class="mb-5 flex flex-wrap items-center gap-3 border-b border-(--line) pb-4 text-sm"
-  >
-    <span v-if="hasDraft" class="text-amber-900 dark:text-amber-300"
-      >Есть неопубликованные изменения</span
-    >
-    <a
-      v-if="status === 'published'"
-      :href="'/' + form.category + '/' + form.slug"
-      target="_blank"
-      rel="noopener"
-      class="text-(--accent)"
-      >Открыть на сайте ↗</a
-    >
-    <button
-      v-if="hasDraft"
-      class="secondary"
-      :disabled="busy || importing || dirty"
-      @click="change('discard')"
-    >
-      Отменить правки
-    </button>
-    <button
-      v-else-if="hasPrevious"
-      class="secondary"
-      :disabled="busy || importing || dirty"
-      @click="change('restore')"
-    >
-      Восстановить предыдущую версию в черновик
-    </button>
-    <button
-      v-if="status === 'published'"
-      class="secondary"
-      :disabled="busy || importing || dirty"
-      @click="change('unpublish')"
-    >
-      Снять с публикации
-    </button>
-    <button
-      v-else
-      class="secondary"
-      :disabled="busy || importing || dirty"
-      @click="change('republish')"
-    >
-      Вернуть последнюю публикацию
-    </button>
-    <span v-if="dirty" class="muted">Для управления версиями сначала сохраните изменения.</span>
-  </section>
-  <p v-if="problem" role="alert" class="error mb-4 rounded-lg bg-red-50 p-3 dark:bg-red-950">
-    {{ problem }}
-  </p>
-  <p v-if="error" role="alert" class="error mb-4 rounded-lg bg-red-50 p-3 dark:bg-red-950">
-    {{ error }}
-  </p>
-  <div v-if="ready && preview" class="-mx-1 md:-mx-6">
-    <div class="mx-auto max-w-5xl">
-      <PostArticle :post="previewPost" :preview-ids="form.trackIds" />
-    </div>
-  </div>
+  <ArticlePreview
+    v-if="preview"
+    :post="previewPost"
+    :track-ids="form.trackIds"
+    @close="preview = false"
+  />
   <div
-    v-show="ready && !preview"
+    v-show="ready"
     :inert="busy"
     class="grid items-start gap-6"
     :style="
@@ -558,7 +610,7 @@ async function publishArticle() {
         : undefined
     "
   >
-    <section class="min-w-0">
+    <section class="min-w-0 lg:self-stretch">
       <textarea
         v-model="form.title"
         aria-label="Заголовок"
@@ -569,7 +621,7 @@ async function publishArticle() {
       />
       <div
         v-if="editor"
-        class="tools sticky top-0 z-10 mb-5 flex flex-wrap gap-0.5 border-y border-(--line) bg-white py-2 text-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+        class="tools sticky top-(--editor-top) z-10 mb-5 flex flex-wrap gap-0.5 border-y border-(--line) bg-white py-2 text-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
         role="toolbar"
         aria-label="Форматирование"
         @mousedown.prevent
@@ -689,9 +741,9 @@ async function publishArticle() {
           Поставьте курсор в текст или выделите слова внутри одного абзаца без кода.
         </p>
       </div>
-      <EditorContent :editor="editor" class="editor-area" />
+      <EditorContent :editor="editor" class="editor-area isolate" />
     </section>
-    <aside v-if="desktop && collapsed" class="sticky top-4">
+    <aside v-if="desktop && collapsed" class="sticky top-(--editor-top)">
       <button
         class="grid size-9 place-items-center hover:bg-(--hover)"
         title="Развернуть панель"
@@ -713,8 +765,10 @@ async function publishArticle() {
         @keydown.right.prevent="resize(width - 20)"
         @dblclick="resize(360)"
       />
-      <div class="flex min-w-0 flex-col gap-3 lg:sticky lg:top-3 lg:h-[calc(100dvh-1.5rem)]">
-        <div class="flex items-center gap-1 border-b border-(--line)">
+      <div
+        class="flex min-w-0 flex-col gap-3 lg:sticky lg:top-(--editor-top) lg:h-[calc(100dvh-var(--editor-top))]"
+      >
+        <div class="flex min-h-[50px] items-center gap-1 border-y border-(--line)">
           <template v-for="(label, key) in tabs" :key="key">
             <button
               v-if="desktop || key !== 'photos'"
@@ -867,6 +921,10 @@ async function publishArticle() {
   />
 </template>
 <style scoped>
+button.save-status:disabled {
+  opacity: 1;
+}
+
 .tools button {
   padding: 0.375rem;
   border-radius: 0.35rem;

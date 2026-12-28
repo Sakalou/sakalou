@@ -20,7 +20,10 @@ defineProps<{
     | 'ChevronDoubleLeft'
     | 'Plus'
     | 'MagnifyingGlass'
-    | 'Check';
+    | 'Check'
+    | 'Eye'
+    | 'EllipsisHorizontal'
+    | 'ArrowLeft';
 }>();
 </script>
 <template>

@@ -30,7 +30,7 @@ const width = computed(() => {
 const sizes = computed(() => 'min(' + width.value + ', 100vw)');
 </script>
 <template>
-  <figure class="flex flex-col items-start gap-2">
+  <figure class="flex flex-col items-start gap-2 [@media(36rem<width<48rem)]:items-center">
     <div
       ref="frame"
       :data-map-photo="pin ? '' : undefined"

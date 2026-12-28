@@ -45,7 +45,11 @@ if (supportsMap) {
     <h1 class="mb-0 lg:mb-0">{{ post.title }}</h1>
 
     <div class="mt-2 mb-4 flex gap-4 text-base sm:mb-5">
-      <time :datetime="post.date" class="block text-neutral-500 dark:text-neutral-400">
+      <time
+        v-if="post.date"
+        :datetime="post.date"
+        class="block text-neutral-500 dark:text-neutral-400"
+      >
         {{ formatDate(post.date) }}
       </time>
     </div>
