@@ -17,6 +17,7 @@ export function mapGeometry(xml: string): Geometry {
   }
   return segments;
 }
+
 export async function rideGeometry(storage: TrackStorage, ids: string[]) {
   const lines: Geometry = [];
   for (const id of ids) {
@@ -33,6 +34,7 @@ export async function rideGeometry(storage: TrackStorage, ids: string[]) {
   if (!lines.length) throw missing();
   return lines;
 }
+
 const missing = () => createError({ statusCode: 503, message: 'Трек временно недоступен.' });
 
 export async function rideDownload(storage: TrackStorage, ids: string[]) {

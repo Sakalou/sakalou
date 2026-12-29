@@ -6,11 +6,15 @@ const sections = await Promise.all(
     )
   )
 );
+
 const failed = sections.find((section) => section.error);
+
 if (failed?.error && sections.every((section) => section.error)) throwPageError(failed.error);
+
 const first = sections.find((section) => section.posts.length);
 
 useHead({ titleTemplate: null });
+
 usePageSeo({
   path: '/',
   title: 'Сакалоў. Дневники велосипедиста',
@@ -22,6 +26,7 @@ usePageSeo({
 <template>
   <div class="flex flex-col gap-y-8">
     <PageTitle>Дневники велосипедиста</PageTitle>
+
     <template v-for="{ category, posts, error } in sections" :key="category">
       <p v-if="error">
         Не удалось загрузить раздел «<TextLink :to="`/${category}`">{{

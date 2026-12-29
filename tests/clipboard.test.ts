@@ -3,12 +3,15 @@ import { test } from 'node:test';
 import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { AllSelection, EditorState, TextSelection } from '@tiptap/pm/state';
+
 import { pasteText } from '../app/features/editor/clipboard';
 
 const schema = getSchema([StarterKit]);
+
 const doc = schema.node('doc', null, [
   schema.node('paragraph', null, [schema.text('Маршрут', [schema.mark('bold')])])
 ]);
+
 const url = 'https://example.org/route';
 
 test('Обычная вставка адреса сохраняет выделенные слова и их начертание', () => {

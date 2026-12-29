@@ -10,36 +10,50 @@ import {
   writeAlbum
 } from '~/features/media';
 import type { PublicPhoto } from '#shared/types/photo';
+
 definePageMeta({ layout: 'admin' });
+
 const route = useRoute();
 const router = useRouter();
+
 const views = { all: 'Все фото', unused: 'Не используются', trash: 'Корзина' };
+
 const view = computed(() =>
   route.query.view === 'trash' || route.query.view === 'unused' ? route.query.view : 'all'
 );
+
 const albumId = computed(() =>
   view.value === 'all' && typeof route.query.album === 'string' ? route.query.album : ''
 );
+
 const page = computed(() =>
   Math.min(400000, Math.max(1, Math.floor(Number(route.query.page) || 1)))
 );
+
 const q = computed(() => (typeof route.query.q === 'string' ? route.query.q.slice(0, 120) : ''));
+
 const search = ref(q.value);
+
 watch(q, (v) => (search.value = v));
+
 const {
   data: albums,
   refresh: refreshAlbums,
   error: albumsError
 } = await useFetch('/api/admin/albums', { server: false });
+
 const options = computed(() => albumOptions(albums.value ?? []));
 const album = computed(() => albums.value?.find((a) => a.id === albumId.value));
+
 const query = computed(() => ({
   album: albumId.value,
   q: q.value,
   offset: (page.value - 1) * 24,
   view: view.value
 }));
+
 const { data, status, refresh } = await useFetch('/api/admin/photos', { server: false, query });
+
 const active = ref<PublicPhoto>();
 const form = ref<'new' | 'edit'>();
 const selected = ref<string[]>([]);
@@ -48,14 +62,18 @@ const busy = ref(false);
 const uploading = ref(false);
 const notice = ref('');
 const error = ref('');
+
 watch([albumId, view, q], () => {
   selected.value = [];
   destination.value = '';
   notice.value = '';
   error.value = '';
 });
+
 const openGallery = useGallery();
+
 const loadingAlbum = ref(false);
+
 async function showAlbum() {
   const id = albumId.value;
   if (!id || loadingAlbum.value) return;
@@ -79,9 +97,11 @@ async function showAlbum() {
     loadingAlbum.value = false;
   }
 }
+
 function openAlbum(id: string) {
   return router.push({ path: '/admin/media', query: { album: id || undefined } });
 }
+
 async function reload() {
   selected.value = [];
   active.value = undefined;
@@ -89,11 +109,13 @@ async function reload() {
   if (!data.value?.items.length && page.value > 1)
     await router.replace({ query: { ...route.query, page: page.value - 1 } });
 }
+
 async function savedAlbum(id: string) {
   form.value = undefined;
   await openAlbum(id);
   await reload();
 }
+
 async function batch(
   type: 'add' | 'remove',
   ids = selected.value,
@@ -119,6 +141,7 @@ async function batch(
     busy.value = false;
   }
 }
+
 async function uploaded(ids: string[]) {
   const id = albumId.value;
   await openAlbum(id);
@@ -130,8 +153,10 @@ async function uploaded(ids: string[]) {
     }
   } else await reload();
 }
+
 onBeforeRouteLeave(() => !uploading.value);
 </script>
+
 <template>
   <div class="space-y-5">
     <header class="flex flex-wrap items-center justify-between gap-3">
@@ -140,6 +165,7 @@ onBeforeRouteLeave(() => !uploading.value);
         ＋ Новый альбом
       </button>
     </header>
+
     <div class="flex flex-wrap items-center gap-4" :inert="busy || uploading">
       <NuxtLink
         v-for="(label, key) in views"
@@ -153,6 +179,7 @@ onBeforeRouteLeave(() => !uploading.value);
         :to="{ path: '/admin/media', query: { view: key === 'all' ? undefined : key } }"
         >{{ label }}</NuxtLink
       >
+
       <label class="field min-w-0 grow"
         ><select
           aria-label="Альбом"
@@ -163,6 +190,7 @@ onBeforeRouteLeave(() => !uploading.value);
           <option v-for="a in options" :key="a.id" :value="a.id">{{ a.label }}</option>
         </select></label
       >
+
       <form
         class="flex min-w-0 grow gap-2"
         @submit.prevent="
@@ -177,6 +205,7 @@ onBeforeRouteLeave(() => !uploading.value);
             placeholder="Поиск по описанию"
             aria-label="Поиск по описанию" /></label
         ><button class="secondary">Найти</button>
+
         <NuxtLink
           v-if="q"
           class="secondary"
@@ -185,15 +214,18 @@ onBeforeRouteLeave(() => !uploading.value);
         >
       </form>
     </div>
+
     <p v-if="albumsError" role="alert" class="error">
       Не удалось загрузить альбомы.
       <button class="underline" @click="refreshAlbums()">Повторить</button>
     </p>
+
     <div v-if="album" class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 class="text-xl font-semibold">{{ album.title }} · {{ album.count }}</h2>
         <p class="muted">{{ album.description }}</p>
       </div>
+
       <button class="secondary" :disabled="!album.count || loadingAlbum" @click="showAlbum">
         {{ loadingAlbum ? 'Загружаю…' : 'Смотреть альбом' }}
       </button>
@@ -201,22 +233,27 @@ onBeforeRouteLeave(() => !uploading.value);
         Настройки альбома
       </button>
     </div>
+
     <p v-if="album" class="muted">Новые снимки добавятся в конец этого альбома.</p>
+
     <UploadPhotos
       v-show="view === 'all' && (!albumId || album)"
       v-model:busy="uploading"
       :inert="busy"
       @uploaded="uploaded"
     />
+
     <p v-if="view === 'trash'" class="muted">
       Снимки можно восстановить. Файлы по прямым ссылкам остаются доступны.
     </p>
+
     <div
       v-if="selected.length"
       class="panel sticky top-2 z-10 flex flex-wrap items-center gap-3 p-3"
       :inert="busy || uploading"
     >
       <span>Выбрано {{ selected.length }}</span>
+
       <label class="field min-w-0"
         ><select v-model="destination" class="max-w-72" aria-label="Куда добавить">
           <option value="">Куда добавить</option>
@@ -225,14 +262,17 @@ onBeforeRouteLeave(() => !uploading.value);
           </option>
         </select></label
       >
+
       <button class="action" :disabled="!destination" @click="batch('add')">
         Добавить в альбом
       </button>
       <button v-if="album" class="secondary" @click="batch('remove')">Убрать из альбома</button>
       <button class="text-sm underline" @click="selected = []">Снять выделение</button>
     </div>
+
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
+
     <p v-if="status === 'error'" role="alert" class="error">
       Не удалось загрузить фотографии.
       <button class="underline" @click="refresh()">Повторить</button>
@@ -240,6 +280,7 @@ onBeforeRouteLeave(() => !uploading.value);
     <p v-else-if="status !== 'success'" role="status">Загрузка…</p>
     <template v-else-if="data">
       <p v-if="!data.items.length" class="muted">Нет подходящих фотографий.</p>
+
       <div
         class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
         :inert="busy || uploading"
@@ -252,8 +293,10 @@ onBeforeRouteLeave(() => !uploading.value);
               fit="cover"
               class="aspect-4/3 overflow-hidden group-hover:opacity-90"
             />
+
             <span class="mt-2 block truncate text-sm">{{ photo.alt }}</span>
           </button>
+
           <input
             v-if="view !== 'trash'"
             v-model="selected"
@@ -263,6 +306,7 @@ onBeforeRouteLeave(() => !uploading.value);
             :value="photo.id"
             :disabled="selected.length >= 500 && !selected.includes(photo.id)"
           />
+
           <span
             v-if="album?.coverPhotoId === photo.id"
             class="pointer-events-none absolute top-2 right-2 rounded bg-black/70 px-2 py-1 text-xs text-white"
@@ -270,6 +314,7 @@ onBeforeRouteLeave(() => !uploading.value);
           >
         </div>
       </div>
+
       <nav
         v-if="page > 1 || data.more"
         class="flex items-center justify-center gap-4"
@@ -282,7 +327,9 @@ onBeforeRouteLeave(() => !uploading.value);
           :to="{ query: { ...route.query, page: page - 1 } }"
           >← Назад</NuxtLink
         >
+
         <span>{{ page }}</span>
+
         <NuxtLink
           v-if="data.more"
           class="secondary"
@@ -291,6 +338,7 @@ onBeforeRouteLeave(() => !uploading.value);
         >
       </nav>
     </template>
+
     <PhotoDetails
       v-if="active"
       :photo="active"
@@ -298,6 +346,7 @@ onBeforeRouteLeave(() => !uploading.value);
       @close="active = undefined"
       @saved="reload"
     />
+
     <AlbumForm
       v-if="form"
       :albums="albums ?? []"

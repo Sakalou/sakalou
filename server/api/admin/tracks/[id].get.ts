@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getTrackStorage } from '../../../storage/tracks';
+
 export default defineEventHandler(async (event) => {
   await requireAdmin(event);
   const id = z.uuid().safeParse(getRouterParam(event, 'id'));

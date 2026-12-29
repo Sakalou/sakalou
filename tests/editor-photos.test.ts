@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { getSchema, Node } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
+
 import { insertPhoto, addsDuplicate } from '../app/features/editor/photoInsertion';
 
 const schema = getSchema([
@@ -14,7 +15,9 @@ const schema = getSchema([
     addAttributes: () => ({ photoId: { default: null }, caption: { default: '' } })
   })
 ]);
+
 const paragraph = (text = '') => schema.node('paragraph', null, text ? [schema.text(text)] : []);
+
 test('Пустой абзац заменяется фото, курсор готов к продолжению текста', () => {
   const state = EditorState.create({ schema });
   const change = insertPhoto(state, 'p_a');
@@ -30,6 +33,7 @@ test('Пустой абзац заменяется фото, курсор гот
   assert.equal(again.doc.childCount, 3);
   assert.equal(again.doc.child(1).attrs.photoId, 'p_b');
 });
+
 test('Вставка сохраняет выделение как текст, перенос учитывает координаты вместо выделения', () => {
   const doc = schema.node('doc', null, [paragraph('Раз'), paragraph('Два')]);
   const state = EditorState.create({ doc, selection: TextSelection.create(doc, 1, 4) });
@@ -44,6 +48,7 @@ test('Вставка сохраняет выделение как текст, п
     if (pos === 5 || pos === undefined) assert.equal(tr.doc.child(1).attrs.photoId, 'p_a');
   }
 });
+
 test('Копирование не дублирует фото, перемещение и старые повторы допустимы', () => {
   const photo = schema.node('photo', { photoId: 'p_a' });
   const before = schema.node('doc', null, [photo, paragraph()]);

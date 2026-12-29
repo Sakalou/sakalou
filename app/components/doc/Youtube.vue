@@ -2,6 +2,7 @@
 import type { YoutubeNode } from '#shared/content/doc';
 
 const props = defineProps<YoutubeNode['attrs']>();
+
 // Ограничиваем ширину по высоте, чтобы сохранить пропорции плеера.
 const ratio = computed(() => (props.horizontal ? 16 / 9 : 9 / 16));
 </script>

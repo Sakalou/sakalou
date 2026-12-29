@@ -1,6 +1,7 @@
 import { Fragment, Slice } from '@tiptap/pm/model';
 import type { EditorProps } from '@tiptap/pm/view';
 import { AllSelection, TextSelection, type EditorState } from '@tiptap/pm/state';
+
 import { isArticleLink } from '../../../shared/content/link';
 
 // Разметку из других приложений разбираем в неактивном шаблоне.

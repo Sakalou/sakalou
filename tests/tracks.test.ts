@@ -2,6 +2,7 @@ import { simplify } from '../shared/ride';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Encoder } from '@garmin/fitsdk';
+
 import { parseFit } from '../app/features/track-import/fit';
 import { parseGpx, exportGpx } from '../app/features/track-import/gpx';
 import { totals } from '../shared/admin/tracks';
@@ -83,6 +84,7 @@ test('GPX сохраняет разрывы, время и высоты, про�
   assert.equal(stats.avgSpeed, ((2 + data.distance) * 3600) / 630);
   assert.equal(stats.movingSpeed, ((2 + data.distance) * 3600) / 530);
 });
+
 test('Маршрут без высоты и времени не получает выдуманные показатели', () => {
   const { data } = parseGpx(
     '<gpx><rte><rtept lat="0" lon="0"/><rtept lat="0" lon="1"/></rte></gpx>'

@@ -1,9 +1,11 @@
 import type PhotoSwipe from 'photoswipe';
+
 import type { PublicPhoto } from '#shared/types/photo';
 import type { LegacyPhotoNode } from '#shared/content/doc';
 import { getPhotoVariant } from './lib/sources';
 
 type Source = PublicPhoto | (LegacyPhotoNode['attrs'] & { category: Category; slug: string });
+
 export function slide(source: Source, caption?: string) {
   if ('id' in source) {
     const variant = getPhotoVariant(source);
@@ -25,6 +27,7 @@ export function slide(source: Source, caption?: string) {
     caption
   };
 }
+
 export type Slide = ReturnType<typeof slide>;
 
 // В предпросмотре PhotoSwipe должен находиться в том же модальном слое, что и статья.
@@ -33,12 +36,15 @@ export const galleryDialog: InjectionKey<Readonly<Ref<HTMLDialogElement | null>>
 
 export function useGallery() {
   const parent = inject(galleryDialog, undefined);
+
   let current: PhotoSwipe | undefined;
   let disposed = false;
+
   onBeforeUnmount(() => {
     disposed = true;
     current?.destroy();
   });
+
   return async (pictures: Slide[], dialog = parent?.value ?? undefined, index = 0) => {
     if (!pictures.length || current) return;
     const [{ default: PhotoSwipe }] = await Promise.all([
@@ -66,10 +72,12 @@ export function useGallery() {
       })
     });
     current = gallery;
+
     function cancel(event: Event) {
       event.preventDefault();
       gallery.close();
     }
+
     dialog?.addEventListener('cancel', cancel);
     gallery.on('destroy', () => {
       dialog?.removeEventListener('cancel', cancel);
@@ -87,12 +95,14 @@ export function useGallery() {
           const text = document.createElement('span');
           text.className = 'line-clamp-2';
           el.append(text);
+
           function alignCaption() {
             const slide = gallery.currSlide;
             if (!slide || !text.textContent) return;
             const bottom = slide.pan.y + slide.height * slide.currZoomLevel;
             el.style.top = Math.round(bottom) + 'px';
           }
+
           gallery.on('change', () => {
             text.textContent = pictures[gallery.currIndex]?.caption?.trim() ?? '';
             alignCaption();

@@ -4,6 +4,7 @@ export type Geometry = Coordinate[][];
 // В R2 редактор сохраняет GPX 1.1 в этом формате независимо от типа исходника.
 export const gpxStart =
   '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="sakalou.by" xmlns="http://www.topografix.com/GPX/1/1"><trk>';
+
 export const gpxEnd = '</trk></gpx>';
 
 // Убираем промежуточные точки в пределах 3 м от отрезка (Дуглас — Пекер).

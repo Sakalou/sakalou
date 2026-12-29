@@ -2,6 +2,7 @@ import { mapGeometry } from '../ride';
 import { gpxStart, gpxEnd } from '../../../shared/ride';
 import { z } from 'zod';
 import { createError } from 'h3';
+
 import { maxPoints, maxSourceBytes, type EditorTrack } from '../../../shared/admin/tracks';
 import type { Db } from '../../utils/db';
 import type { TrackStorage } from '../../storage/tracks';
@@ -9,6 +10,7 @@ import { tracks } from '../../db/schema';
 
 const positive = z.number().min(0).max(1e7);
 const altitude = z.number().min(-12000).max(20000);
+
 export const overrides = z
   .strictObject({
     distance: positive,
@@ -21,6 +23,7 @@ export const overrides = z
     maxSpeed: positive
   })
   .partial();
+
 const metadata = z.object({
   date: z.iso.date().nullable(),
   distance: positive,

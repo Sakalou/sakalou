@@ -5,10 +5,12 @@ import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import sharp from 'sharp';
+
 import type { DocNode } from '../../shared/content/doc.ts';
 
 const root = '.data/imagekit';
 const manifest = join(root, 'manifest.json');
+
 const { values } = parseArgs({
   options: {
     remote: { type: 'boolean' },
@@ -16,6 +18,7 @@ const { values } = parseArgs({
     'verify-only': { type: 'boolean' }
   }
 });
+
 if (values['inventory-only'] && values['verify-only']) {
   throw Error('Выберите один режим проверки.');
 }
@@ -86,6 +89,7 @@ function inventory() {
       else e.occurrences++;
       entries.set(path, e);
     }
+
     function visit(nodes: DocNode[]) {
       for (const node of nodes) {
         if (node.type === 'photo') {
@@ -101,6 +105,7 @@ function inventory() {
         if ('content' in node && node.content) visit(node.content);
       }
     }
+
     add(cover, true);
     visit(JSON.parse(body).content);
   }
@@ -170,12 +175,15 @@ async function inspect(entry: Entry) {
 }
 
 mkdirSync(root, { recursive: true, mode: 0o700 });
+
 const { all, active } = inventory();
+
 save(manifest, all);
 if (!values['inventory-only']) {
   let done = 0,
     downloaded = 0;
   const queue = active.values();
+
   async function worker() {
     for (const entry of queue) {
       try {
@@ -189,6 +197,7 @@ if (!values['inventory-only']) {
       if (done % 100 === 0) console.log(done, '/', active.length);
     }
   }
+
   await Promise.all(Array.from({ length: 5 }, worker));
   save(manifest, all);
   const ok = active.filter((e) => !e.error);

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const isAdmin = ref(false);
+
 let request: AbortController | undefined;
 
 async function checkSession() {
@@ -19,10 +20,12 @@ async function checkSession() {
     if (!controller.signal.aborted) isAdmin.value = false;
   }
 }
+
 onMounted(() => {
   void checkSession();
   document.addEventListener('visibilitychange', checkSession);
 });
+
 onBeforeUnmount(() => {
   request?.abort();
   document.removeEventListener('visibilitychange', checkSession);

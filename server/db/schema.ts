@@ -12,12 +12,14 @@ import {
   text,
   uniqueIndex
 } from 'drizzle-orm/sqlite-core';
+
 import type { Doc } from '../../shared/content/doc';
 
 const createdAt = () =>
   integer('created_at', { mode: 'timestamp' })
     .notNull()
     .default(sql`(unixepoch())`);
+
 const updatedAt = () =>
   integer('updated_at', { mode: 'timestamp' })
     .notNull()

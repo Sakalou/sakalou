@@ -12,6 +12,7 @@ test('В статье разрешены HTTP(S) и пути к статьям',
     assert.ok(isArticleLink(href), href);
   }
 });
+
 test('Адреса с неподдерживаемой схемой, неверным путём и ошибками отклоняются', () => {
   for (const href of [
     'javascript:alert(1)',

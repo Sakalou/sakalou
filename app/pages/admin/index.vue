@@ -1,18 +1,23 @@
 <script setup lang="ts">
 import { Photo } from '~/entities/photo';
+
 definePageMeta({ layout: 'admin' });
+
 const route = useRoute();
 const router = useRouter();
 const listPath = useState('admin-list-path', () => '/admin');
+
 onBeforeRouteLeave((_to, from) => {
   listPath.value = from.fullPath;
 });
+
 const {
   data: posts,
   error,
   status,
   refresh
 } = await useFetch('/api/admin/posts', { server: false });
+
 const tabs = {
   all: 'Все',
   draft: 'Черновики',
@@ -20,6 +25,7 @@ const tabs = {
   unpublished: 'Снято с публикации',
   changed: 'Есть изменения'
 };
+
 function filter(key: string, fallback: string, allowed?: readonly string[]) {
   return computed({
     get() {
@@ -33,11 +39,13 @@ function filter(key: string, fallback: string, allowed?: readonly string[]) {
     }
   });
 }
+
 const tab = filter('status', 'all', Object.keys(tabs));
 const category = filter('category', 'all', CATEGORIES);
 const sorts = ['updated', 'newest', 'oldest'];
 const sort = filter('sort', 'updated', sorts);
 const preferencesKey = 'sakalou:admin-posts';
+
 onMounted(async () => {
   try {
     const saved = JSON.parse(localStorage.getItem(preferencesKey) ?? '{}');
@@ -51,6 +59,7 @@ onMounted(async () => {
     // Если хранилище недоступно, фильтры по-прежнему работают через URL.
   }
 });
+
 watch([category, sort], ([category, sort]) => {
   if (route.path !== '/admin') return;
   try {
@@ -59,7 +68,9 @@ watch([category, sort], ([category, sort]) => {
     // Настройки останутся в URL.
   }
 });
+
 const query = filter('q', '');
+
 const matches = computed(() => {
   const search = query.value.trim().toLowerCase();
   return (posts.value ?? []).filter(
@@ -68,9 +79,11 @@ const matches = computed(() => {
       p.title.toLowerCase().includes(search)
   );
 });
+
 function hasChanges(p: { status: string; hasDraft: boolean }) {
   return p.hasDraft && p.status !== 'draft';
 }
+
 const counts = computed(() => {
   const all = matches.value.length;
   const draft = matches.value.filter((p) => p.status === 'draft').length;
@@ -78,6 +91,7 @@ const counts = computed(() => {
   const changed = matches.value.filter(hasChanges).length;
   return { all, draft, unpublished, changed, published: all - draft - unpublished };
 });
+
 const rows = computed(() =>
   matches.value
     .filter(
@@ -89,9 +103,11 @@ const rows = computed(() =>
       return (a.date.localeCompare(b.date) || a.id - b.id) * (sort.value === 'oldest' ? 1 : -1);
     })
 );
+
 const deleting = ref<number>();
 const failure = ref('');
 const notice = ref('');
+
 async function removeDraft(post: (typeof rows.value)[number]) {
   if (deleting.value || post.status !== 'draft' || !post.editorRevision) return;
   if (
@@ -120,6 +136,7 @@ async function removeDraft(post: (typeof rows.value)[number]) {
   }
 }
 </script>
+
 <template>
   <div>
     <div class="mb-7 flex flex-wrap items-center justify-between gap-4">
@@ -128,10 +145,12 @@ async function removeDraft(post: (typeof rows.value)[number]) {
         ><span aria-hidden="true">＋</span> Новая запись</NuxtLink
       >
     </div>
+
     <div class="mb-4 flex flex-wrap items-end gap-3">
       <label class="field min-w-0 grow"
         >Поиск по названию<input v-model="query" type="search"
       /></label>
+
       <label class="field"
         >Раздел<select v-model="category">
           <option value="all">Все разделы</option>
@@ -140,6 +159,7 @@ async function removeDraft(post: (typeof rows.value)[number]) {
           </option>
         </select></label
       >
+
       <label class="field"
         >Сортировка<select v-model="sort">
           <option value="updated">Недавно изменённые</option>
@@ -147,6 +167,7 @@ async function removeDraft(post: (typeof rows.value)[number]) {
           <option value="oldest">Сначала старые по дате</option>
         </select></label
       >
+
       <NuxtLink
         v-if="query || category !== 'all' || tab !== 'all' || sort !== 'updated'"
         class="secondary"
@@ -155,6 +176,7 @@ async function removeDraft(post: (typeof rows.value)[number]) {
         >Сбросить</NuxtLink
       >
     </div>
+
     <div class="mb-4 flex flex-wrap gap-4 text-sm sm:gap-6">
       <button
         v-for="(label, key) in tabs"
@@ -171,6 +193,7 @@ async function removeDraft(post: (typeof rows.value)[number]) {
         {{ label }} <span v-if="posts" class="ml-1 text-xs">{{ counts[key] }}</span>
       </button>
     </div>
+
     <p v-if="notice" role="status" class="mb-4">{{ notice }}</p>
     <p v-if="failure" role="alert" class="error mb-4">{{ failure }}</p>
     <div v-if="error" class="error" role="alert">
@@ -179,6 +202,7 @@ async function removeDraft(post: (typeof rows.value)[number]) {
     <p v-else-if="status !== 'success'" role="status">Загрузка…</p>
     <div v-else class="panel divide-y divide-(--line)">
       <p v-if="!rows.length" class="muted p-8">Нет подходящих записей</p>
+
       <div
         v-for="p in rows"
         :key="p.id"
@@ -202,12 +226,15 @@ async function removeDraft(post: (typeof rows.value)[number]) {
             class="grid aspect-4/3 w-16 shrink-0 place-items-center rounded-lg bg-neutral-100 text-xl text-neutral-500 sm:w-24 dark:bg-neutral-800"
             >✎</span
           >
+
           <div class="min-w-0 grow">
             <div class="font-medium wrap-anywhere sm:text-lg">{{ p.title }}</div>
+
             <div class="muted mt-1">
               {{ CATEGORY_NAMES[p.category] }} · {{ formatDate(p.date)
               }}<span v-if="sort === 'updated'"> · Изменено {{ formatDate(p.updatedAt) }}</span>
             </div>
+
             <span v-if="p.status === 'draft'" class="text-sm text-amber-900 dark:text-amber-300"
               >Черновик</span
             >
@@ -217,6 +244,7 @@ async function removeDraft(post: (typeof rows.value)[number]) {
             >
           </div>
         </NuxtLink>
+
         <NuxtLink
           v-if="p.status === 'published'"
           :to="'/' + p.category + '/' + p.slug"
@@ -224,6 +252,7 @@ async function removeDraft(post: (typeof rows.value)[number]) {
           class="ml-auto text-sm text-(--accent)"
           >Открыть на сайте ↗</NuxtLink
         >
+
         <button
           v-if="p.status === 'draft'"
           class="ml-auto p-2 text-sm text-(--error) hover:underline"

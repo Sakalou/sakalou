@@ -7,6 +7,7 @@ export function getPhotoVariant(photo: PublicPhoto, maxSide = 2048) {
   if (!variant) throw Error('Нет вариантов ' + photo.id);
   return variant;
 }
+
 export function getPhotoSrc(photo: PublicPhoto, maxSide = 2048) {
   return mediaUrl(getPhotoVariant(photo, maxSide).storageKey);
 }

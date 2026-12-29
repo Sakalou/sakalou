@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { globSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+
 import type { DocNode, LegacyPhotoNode } from '../../shared/content/doc.ts';
 import { isCategory } from '../../shared/utils/category.ts';
 import { readPost, STATEMENT_LIMIT } from '../content/post.ts';
@@ -27,11 +28,13 @@ const descriptions = new Map(
     'vici-vici-vici/icy-forest-road.webp': 'Покрытая льдом дорога среди зимнего леса'
   })
 );
+
 const trips = new Map([
   ['sakartvelo', 'Вело-Сакартвело'],
   ['prague-berlin', 'Из Праги в Берлин на велосипеде'],
   ['tour-of-polesye', 'Турне по Полесью']
 ]);
+
 const belarus = new Set([
   '11-years-together',
   'center-of-europe',
@@ -46,6 +49,7 @@ const belarus = new Set([
   'tour-of-polesye-day-3',
   'wooden-people'
 ]);
+
 interface Variant {
   key: string;
   sha256: string;
@@ -53,6 +57,7 @@ interface Variant {
   width: number;
   height: number;
 }
+
 interface Photo {
   path: string;
   photoId: string;
@@ -67,7 +72,9 @@ interface Photo {
   refs: LegacyPhotoNode['attrs'][];
   variants: Variant[];
 }
+
 const times = { explicit: 0, minsk: 0, prague: 0, curonian: 0, missing: 0 };
+
 function timestamp(p: Photo, slug: string) {
   let iso = p.takenAt;
   if (iso) times.explicit++;
@@ -87,12 +94,16 @@ function timestamp(p: Photo, slug: string) {
   assert(Number.isSafeInteger(seconds), p.path);
   return seconds;
 }
+
 type Row = (string | number | null)[];
+
 const photos: Row[] = [],
   variants: Row[] = [],
   albums: Row[] = [],
   links: Row[] = [];
+
 type Member = { id: string; caption: string | null };
+
 interface Album {
   id: string;
   title: string;
@@ -100,12 +111,16 @@ interface Album {
   cover: string;
   members: Member[];
 }
+
 const children: Album[] = [];
 const ids = new Set<string>();
 const keys = new Set<string>();
+
 let visible = 0,
   fromExif = 0;
+
 const root = '.data/imagekit/processed';
+
 for (const file of globSync(root + '/*/*/manifest.json').sort((a, b) =>
   a.localeCompare(b, 'en', { numeric: true })
 )) {
@@ -121,6 +136,7 @@ for (const file of globSync(root + '/*/*/manifest.json').sort((a, b) =>
   const cover = byFile.get(data.post + '/' + meta.image);
   assert(cover);
   const members: Member[] = [];
+
   function visit(nodes: DocNode[]) {
     for (const n of nodes) {
       if (n.type === 'photo' && 'file' in n.attrs) {
@@ -131,6 +147,7 @@ for (const file of globSync(root + '/*/*/manifest.json').sort((a, b) =>
       } else if ('content' in n && n.content) visit(n.content);
     }
   }
+
   visit(doc.content);
   if (!cover.refs.length) members.unshift({ id: cover.photoId, caption: null });
   assert.equal(members.length, data.photos.length);
@@ -179,10 +196,12 @@ for (const file of globSync(root + '/*/*/manifest.json').sort((a, b) =>
     members
   });
 }
+
 function addAlbum(a: Album) {
   albums.push([a.id, a.title, a.parent, a.cover]);
   a.members.forEach((m, i) => links.push([a.id, m.id, (i + 1) * 100, m.caption]));
 }
+
 for (const [trip, title] of trips) {
   const id = 'a_trip_' + trip;
   const days = children.filter((a) => a.parent === id);
@@ -198,6 +217,7 @@ assert.deepEqual(
   [descriptions.size, photos.length, variants.length, albums.length, visible, fromExif],
   [0, 1576, 6298, 43, 1482, 11]
 );
+
 function insert(table: string, columns: string, rows: Row[]) {
   const statements = [];
   for (let i = 0; i < rows.length; i += 100) {
@@ -223,6 +243,7 @@ function insert(table: string, columns: string, rows: Row[]) {
   }
   return statements.join('\n');
 }
+
 const sql = [
   insert(
     'photos',
@@ -233,6 +254,7 @@ const sql = [
   insert('albums', 'id,title,parent_id,cover_photo_id', albums),
   insert('album_photos', 'album_id,photo_id,sort_order,caption', links)
 ].join('\n');
+
 writeFileSync('.data/imagekit/media.sql', sql + '\n', { mode: 0o600 });
 console.log({
   times,

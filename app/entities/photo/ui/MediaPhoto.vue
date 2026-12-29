@@ -14,11 +14,15 @@ const props = withDefaults(
   }>(),
   { loading: 'lazy', fit: 'contain', fetchpriority: undefined, alt: undefined }
 );
+
 const img = useTemplateRef('img');
+
 const background = ref<string>();
+
 function clear() {
   background.value = undefined;
 }
+
 function preview() {
   clear();
   if (!img.value || img.value.complete) return;
@@ -29,9 +33,12 @@ function preview() {
     /* Повреждённое превью не мешает загрузке WebP. */
   }
 }
+
 onMounted(preview);
+
 watch(() => props.photo.id, preview, { flush: 'post' });
 </script>
+
 <template>
   <span
     class="block bg-center bg-no-repeat"

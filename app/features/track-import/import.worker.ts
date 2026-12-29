@@ -4,6 +4,7 @@ import { parseGpx, exportGpx } from './gpx';
 import type { TrackData } from '../../../shared/admin/tracks';
 
 export type ImportResult = { data: TrackData; gpx: Blob; line: Blob } | { error: string };
+
 self.onmessage = async ({ data: file }: MessageEvent<File>) => {
   try {
     const { data, segments } = file.name.toLowerCase().endsWith('.fit')

@@ -11,9 +11,12 @@ const props = defineProps<{
   caption?: string;
   eager: boolean;
 }>();
+
 const openPhoto = useGallery();
 const locate = inject(locatePhoto, undefined);
+
 const frame = useTemplateRef('frame');
+
 const pin = computed(() => {
   const s = props.source;
   return locate && ('id' in s ? s.location : s.latlng);
@@ -27,8 +30,10 @@ const width = computed(() => {
   const max = Math.min(1024, 768 * ratio, 'ratio' in s ? 1024 : w);
   return w < h ? 'min(' + max + 'px, ' + 90 * ratio + 'svh)' : max + 'px';
 });
+
 const sizes = computed(() => 'min(' + width.value + ', 100vw)');
 </script>
+
 <template>
   <figure class="flex flex-col items-start gap-2 [@media(36rem<width<48rem)]:items-center">
     <div
@@ -59,6 +64,7 @@ const sizes = computed(() => 'min(' + width.value + ', 100vw)');
         :style="{ aspectRatio: source.ratio.join('/') }"
         class="block w-full object-contain"
       />
+
       <div class="photo-actions absolute right-0 bottom-0 flex bg-black/30 text-white">
         <button
           v-if="pin && locate"
@@ -70,6 +76,7 @@ const sizes = computed(() => 'min(' + width.value + ', 100vw)');
         >
           <SiteIcon name="map-pin" />
         </button>
+
         <button
           type="button"
           class="grid size-8 cursor-pointer place-items-center hover:bg-black/30 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
@@ -81,6 +88,7 @@ const sizes = computed(() => 'min(' + width.value + ', 100vw)');
         </button>
       </div>
     </div>
+
     <figcaption
       v-if="caption?.trim()"
       :style="{ width }"

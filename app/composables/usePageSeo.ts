@@ -10,8 +10,11 @@ interface PageSeo {
 
 export function usePageSeo(page: PageSeo) {
   const { siteUrl } = useRuntimeConfig().public;
+
   const url = new URL(page.path, siteUrl).href;
+
   useHead({ link: [{ rel: 'canonical', href: url }] });
+
   useSeoMeta({
     title: page.title,
     description: page.description,
@@ -25,5 +28,6 @@ export function usePageSeo(page: PageSeo) {
     twitterDescription: page.socialDescription ?? page.description,
     twitterImage: page.image
   });
+
   return url;
 }

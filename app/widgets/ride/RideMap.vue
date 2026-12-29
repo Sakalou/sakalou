@@ -2,7 +2,9 @@
 import type { Geometry } from '#shared/ride';
 import type { MapPhoto } from './photos';
 import { useGallery } from '~/entities/photo/gallery';
+
 const LeafletView = defineAsyncComponent(() => import('./LeafletView.vue'));
+
 const props = defineProps<{
   category: Category;
   slug: string;
@@ -11,40 +13,29 @@ const props = defineProps<{
   pictures: MapPhoto[];
   visible: number[];
 }>();
+
 const sidebar = inject<Ref<number>>('ride-sidebar', ref(0));
+const openGallery = useGallery();
+
+const modal = useTemplateRef('modal');
+const leaflet = useTemplateRef('leaflet');
+
+// Положение и ширина боковой карты
+const key = 'sakalou:ride-map';
 const viewport = ref(0);
 const preferred = ref<number>();
 const enabled = ref(true);
+
+const clamp = (width: number) => Math.max(256, Math.min(width, viewport.value - 768));
+
 const wide = computed(() => !props.previewIds && viewport.value >= 1024);
 const docked = computed(() => props.hasTrack && wide.value && enabled.value);
-const clamp = (width: number) => Math.max(256, Math.min(width, viewport.value - 768));
 const width = computed(() => clamp(preferred.value ?? viewport.value - 1024));
-const dialogMode = ref<'photo' | 'fullscreen'>();
-const showAll = ref(false);
-const selected = ref<number>();
-const followArticle = computed(() => docked.value && !dialogMode.value);
-const displayed = computed(() => {
-  if (selected.value !== undefined) return [selected.value];
-  if (showAll.value) return props.pictures.map((_, index) => index);
-  return followArticle.value ? props.visible : [];
-});
-const cameraTitle = computed(() => {
-  if (!showAll.value) return 'Показать все фото на карте';
-  return followArticle.value ? 'Показывать только фото на экране' : 'Скрыть фото на карте';
-});
-const modal = useTemplateRef('modal');
-const openGallery = useGallery();
-const leaflet = useTemplateRef('leaflet');
-const lines = shallowRef<Geometry>();
-const failure = ref(false);
-const key = 'sakalou:ride-map';
-const controller = new AbortController();
-let dragOrigin: number | undefined;
-const pending = ref<number>();
 
 function measure() {
   viewport.value = document.documentElement.clientWidth;
 }
+
 function persist() {
   try {
     localStorage.setItem(key, JSON.stringify({ enabled: enabled.value, width: preferred.value }));
@@ -52,39 +43,44 @@ function persist() {
     /* Настройка останется на время чтения. */
   }
 }
+
 function toggle() {
   enabled.value = !enabled.value;
   persist();
 }
+
 function adjust(change: number) {
   preferred.value = clamp(width.value + change);
   persist();
 }
+
+let dragOrigin: number | undefined;
+
 function start(event: PointerEvent) {
   if (event.button !== 0) return;
+
   (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
   dragOrigin = event.clientX + width.value;
 }
+
 function drag(event: PointerEvent) {
   if (dragOrigin !== undefined) preferred.value = clamp(dragOrigin - event.clientX);
 }
+
 function stop() {
   dragOrigin = undefined;
   persist();
 }
-function sync() {
-  nextTick(() => {
-    leaflet.value?.resize();
-    if (pending.value !== undefined && leaflet.value) {
-      leaflet.value.locate(pending.value);
-      pending.value = undefined;
-    }
-  });
-}
-watch(leaflet, sync);
+
 watch([docked, width], () => {
   sidebar.value = docked.value ? width.value : 0;
 });
+
+// Загрузка трека
+const controller = new AbortController();
+const lines = shallowRef<Geometry>();
+const failure = ref(false);
+
 async function load() {
   failure.value = false;
   try {
@@ -106,17 +102,53 @@ async function load() {
     failure.value = true;
   }
 }
+
+// Диалог и фотографии на карте
+const dialogMode = ref<'photo' | 'fullscreen'>();
+const showAll = ref(false);
+const selected = ref<number>();
+const pending = ref<number>();
+
+const followArticle = computed(() => docked.value && !dialogMode.value);
+
+const displayed = computed(() => {
+  if (selected.value !== undefined) return [selected.value];
+  if (showAll.value) return props.pictures.map((_, index) => index);
+
+  return followArticle.value ? props.visible : [];
+});
+
+const cameraTitle = computed(() => {
+  if (!showAll.value) return 'Показать все фото на карте';
+
+  return followArticle.value ? 'Показывать только фото на экране' : 'Скрыть фото на карте';
+});
+
+function sync() {
+  nextTick(() => {
+    leaflet.value?.resize();
+    if (pending.value !== undefined && leaflet.value) {
+      leaflet.value.locate(pending.value);
+      pending.value = undefined;
+    }
+  });
+}
+
+watch(leaflet, sync);
+
 function expand(mode: 'photo' | 'fullscreen') {
   dialogMode.value = mode;
   modal.value?.showModal();
   sync();
 }
+
 function close() {
   dialogMode.value = undefined;
   selected.value = undefined;
   pending.value = undefined;
   sync();
 }
+
 function locate(index: number) {
   pending.value = index;
   if (!docked.value) {
@@ -124,11 +156,12 @@ function locate(index: number) {
     expand('photo');
   } else sync();
 }
-defineExpose({ locate });
+
 function openPhoto(indices: number[]) {
   const pictures = indices.flatMap((i) => props.pictures[i] ?? []);
   void openGallery(pictures, dialogMode.value ? (modal.value ?? undefined) : undefined);
 }
+
 onMounted(() => {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? '{}');
@@ -142,22 +175,27 @@ onMounted(() => {
   if (props.hasTrack) void load();
   else lines.value = [];
 });
+
 onBeforeUnmount(() => {
   controller.abort();
   window.removeEventListener('resize', measure);
   sidebar.value = 0;
 });
+
+defineExpose({ locate });
 </script>
+
 <template>
   <div class="not-prose text-sm">
     <dialog
       ref="modal"
       aria-label="Карта поездки"
-      class="ride-dialog"
-      :class="{ 'ride-dialog-photo': dialogMode === 'photo' }"
+      class="ride-dialog fixed inset-0 m-0 size-full max-h-none max-w-none border-0 p-0 backdrop:bg-black/60"
+      :class="{ 'min-[1024px]:m-auto min-[1024px]:size-[calc(100%-64px)]': dialogMode === 'photo' }"
       @click.self="modal?.close()"
       @close="close"
     />
+
     <div
       v-if="hasTrack || dialogMode"
       :class="
@@ -189,6 +227,7 @@ onBeforeUnmount(() => {
           class="h-14 w-1 rounded-full bg-neutral-600 ring-2 ring-white dark:bg-neutral-500 dark:ring-transparent"
         />
       </div>
+
       <Teleport v-if="modal" :to="modal" :disabled="!dialogMode">
         <div class="relative isolate h-full w-full overflow-hidden bg-neutral-100 text-neutral-900">
           <LeafletView
@@ -208,6 +247,7 @@ onBeforeUnmount(() => {
             >
             <template v-else>Загружаю карту…</template>
           </div>
+
           <div class="absolute top-3 right-3 flex gap-2">
             <button
               v-if="pictures.length && dialogMode !== 'photo'"
@@ -219,6 +259,7 @@ onBeforeUnmount(() => {
             >
               <SiteIcon name="camera" />
             </button>
+
             <button
               v-if="wide && !dialogMode"
               class="map-action"
@@ -228,6 +269,7 @@ onBeforeUnmount(() => {
             >
               <SiteIcon :name="docked ? 'map-top' : 'map-side'" />
             </button>
+
             <button
               v-if="!dialogMode"
               class="map-action"
@@ -246,30 +288,10 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
+
 <style>
-.ride-dialog {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  max-height: none;
-  padding: 0;
-  border: 0;
-  margin: 0;
-}
-@media (min-width: 1024px) {
-  .ride-dialog-photo {
-    width: calc(100% - 64px);
-    height: calc(100% - 64px);
-    margin: auto;
-  }
-}
 html:has(.ride-dialog[open]) {
   overflow: hidden;
-}
-.ride-dialog::backdrop {
-  background: #0009;
 }
 .map-action,
 .ride-map .leaflet-top .leaflet-control:not(.leaflet-control-layers-expanded) > a {

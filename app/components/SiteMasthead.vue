@@ -12,6 +12,7 @@ defineProps<{ admin?: boolean }>();
       <SiteIcon name="hat" class="h-8 w-12" />
       <span class="text-xl font-medium">Сакалоў</span>
     </NuxtLink>
+
     <slot />
   </header>
 </template>

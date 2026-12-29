@@ -4,14 +4,18 @@ import { dirname, join } from 'node:path';
 import sharp from 'sharp';
 import exifr from 'exifr';
 import { rgbaToThumbHash } from 'thumbhash';
+
 import { convertSvx } from '../content/svx.ts';
 import type { DocNode, LegacyPhotoNode } from '../../shared/content/doc.ts';
 
 const target = process.argv[2];
+
 if (!target) throw Error('Укажите категорию и slug или --all');
+
 const root = '.data/imagekit';
 const quality = 82;
 const hash = (data: Buffer) => createHash('sha256').update(data).digest('hex');
+
 function sizes(width: number, height: number) {
   return [...new Set([400, 800, 1280, 2048].map((n) => Math.min(n, Math.max(width, height))))];
 }
@@ -81,11 +85,14 @@ interface Source {
   width: number;
   height: number;
 }
+
 const manifest: Source[] = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
 const active = manifest.filter((e) => e.cover || e.occurrences);
+
 if (!active.length || new Set(active.map((e) => e.photoId)).size !== active.length)
   throw Error('Проверьте журнал ImageKit');
 sharp.concurrency(1);
+
 async function processPost(post: string) {
   if (!/^[a-z0-9-]+\/[a-z0-9-]+$/.test(post)) throw Error('Некорректный путь публикации');
   const output = join(root, 'processed', post);
@@ -97,6 +104,7 @@ async function processPost(post: string) {
     post
   );
   const references = new Map<string, LegacyPhotoNode['attrs'][]>();
+
   function collect(nodes: DocNode[]) {
     for (const node of nodes) {
       if (node.type === 'photo' && 'file' in node.attrs) {
@@ -105,6 +113,7 @@ async function processPost(post: string) {
       } else if ('content' in node && node.content) collect(node.content);
     }
   }
+
   collect(doc.content);
   const paths = new Set([...references.keys(), post + '/' + meta.image]);
   if (entries.length !== paths.size || new Set(entries.map((e) => e.photoId)).size !== paths.size)
@@ -248,6 +257,7 @@ async function processPost(post: string) {
 const posts = target === '--all' ? [...new Set(active.map((e) => dirname(e.path)))] : [target];
 const failures: string[] = [];
 const completed: Awaited<ReturnType<typeof processPost>> = [];
+
 for (const post of posts) {
   try {
     completed.push(...(await processPost(post)));

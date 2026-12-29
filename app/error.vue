@@ -2,8 +2,10 @@
 import type { NuxtError } from '#app';
 
 const props = defineProps<{ error: NuxtError }>();
+
 const status = computed(() => props.error.statusCode ?? 500);
 const title = computed(() => pageErrorTitle(status.value));
+
 useSeoMeta({ title: () => title.value + ' | Сакалоў', robots: 'noindex' });
 
 function retry() {
@@ -20,6 +22,7 @@ function retry() {
         Проверьте адрес или найдите публикацию в разделе велоотчётов или блога.
       </p>
       <p v-else-if="status >= 500 || status === 429">Попробуйте открыть страницу чуть позже.</p>
+
       <div class="flex flex-wrap gap-5">
         <button
           v-if="status >= 500 && status < 600"
@@ -29,6 +32,7 @@ function retry() {
         >
           Попробовать снова
         </button>
+
         <NuxtLink
           v-for="link in [
             { to: '/', label: 'Главная' },

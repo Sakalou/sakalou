@@ -45,6 +45,7 @@ onMounted(() => {
 <template>
   <fieldset class="flex self-center rounded-full bg-neutral-100 p-0.5 dark:bg-neutral-800">
     <legend class="sr-only">Тема оформления</legend>
+
     <label
       v-for="{ value, icon, label } in THEMES"
       :key="value"
@@ -64,6 +65,7 @@ onMounted(() => {
         :aria-label="label"
         :value="value"
       />
+
       <SiteIcon :name="icon" class="block" />
     </label>
   </fieldset>

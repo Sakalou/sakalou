@@ -1,5 +1,6 @@
 import type { PhotoMap } from '#shared/types/photo';
 import type { VNodeChild } from 'vue';
+
 import { DocPhoto, DocYoutube, NuxtLink } from '#components';
 import type { Doc, DocNode, Mark } from '#shared/content/doc';
 

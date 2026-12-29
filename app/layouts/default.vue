@@ -1,6 +1,8 @@
 <script setup lang="ts">
 const sidebar = ref(0);
+
 provide('ride-sidebar', sidebar);
+
 const { umamiWebsiteId, cloudflareBeaconToken } = useRuntimeConfig().public;
 
 if (!import.meta.dev && useRequestURL().hostname === 'sakalou.by') {

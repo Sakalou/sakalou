@@ -1,4 +1,5 @@
 import { z } from 'zod';
+
 import { photos, photoVariants } from '../../db/schema';
 import { getStorage } from '../../storage';
 import { loadPhotos } from '../../db/queries/photos';
@@ -10,6 +11,7 @@ const meta = z.object({
   location: z.tuple([z.number().min(-90).max(90), z.number().min(-180).max(180)]).nullable(),
   visible: z.boolean()
 });
+
 const invalid = (message = 'Не удалось проверить размеры WebP.') =>
   createError({ statusCode: 422, message, data: { message } });
 

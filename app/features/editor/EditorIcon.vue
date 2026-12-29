@@ -26,6 +26,7 @@ defineProps<{
     | 'ArrowLeft';
 }>();
 </script>
+
 <template>
   <svg aria-hidden="true" width="20" height="20"><use :href="`/editor.svg#${name}`" /></svg>
 </template>

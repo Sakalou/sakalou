@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
+
 import { isCategory } from '../shared/utils/category.ts';
 import { postStatement, readPost, STATEMENT_LIMIT } from './content/post.ts';
 

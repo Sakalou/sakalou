@@ -10,6 +10,7 @@ export interface Crumb {
  */
 export function useBreadcrumbs(items: MaybeRefOrGetter<Crumb[]>) {
   const crumbs = computed(() => toValue(items));
+
   const { siteUrl } = useRuntimeConfig().public;
 
   useHead({

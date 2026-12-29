@@ -24,12 +24,14 @@ export interface ArticleForm {
 
 export function photoIds(doc: Doc) {
   const ids = new Set<string>();
+
   function walk(nodes: Doc['content']) {
     for (const n of nodes) {
       if (n.type === 'photo' && 'photoId' in n.attrs) ids.add(n.attrs.photoId);
       if ('content' in n && n.content) walk(n.content);
     }
   }
+
   walk(doc.content);
   return [...ids];
 }

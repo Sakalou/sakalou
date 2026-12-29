@@ -1,12 +1,14 @@
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { createError } from 'h3';
 import { z } from 'zod';
+
 import { albums, albumPhotos, photos } from '../../db/schema';
 import { unusedPhoto } from '../../db/queries/media';
 import type { Db } from '../../utils/db';
 
 const key = z.string().min(1).max(150);
 const edit = z.object({ alt: z.string().trim().min(1).max(500), visible: z.boolean() });
+
 const photoAction = z.object({
   revision: z.number().int(),
   action: z.discriminatedUnion('type', [
@@ -15,9 +17,11 @@ const photoAction = z.object({
     z.object({ type: z.literal('restore') })
   ])
 });
+
 function conflict(message: string) {
   return createError({ statusCode: 409, message });
 }
+
 export async function changePhoto(db: Db, id: string, body: unknown) {
   const parsed = photoAction.safeParse(body);
   if (!parsed.success)
@@ -67,6 +71,7 @@ const albumAction = z.discriminatedUnion('type', [
     position: z.number().int().positive()
   })
 ]);
+
 export async function changeAlbum(db: Db, body: unknown) {
   const parsed = albumAction.safeParse(body);
   if (!parsed.success)

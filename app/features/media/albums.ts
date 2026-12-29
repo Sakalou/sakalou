@@ -6,8 +6,10 @@ export interface Album {
   coverPhotoId: string | null;
   count: number;
 }
+
 export function albumOptions(albums: Album[]) {
   const result: { id: string; label: string }[] = [];
+
   function visit(parent: string | null, prefix: string) {
     for (const a of albums)
       if (a.parentId === parent) {
@@ -15,9 +17,11 @@ export function albumOptions(albums: Album[]) {
         visit(a.id, prefix + a.title + ' / ');
       }
   }
+
   visit(null, '');
   return result;
 }
+
 export async function writeAlbum(body: Record<string, unknown>) {
   const result = await $fetch('/api/admin/albums', {
     method: 'POST',
@@ -28,6 +32,7 @@ export async function writeAlbum(body: Record<string, unknown>) {
   if (!result?.id) throw Error('Повторите вход в редакцию');
   return result.id;
 }
+
 export function mediaError(e: unknown) {
   return (
     (e as { data?: { message?: string } }).data?.message ||

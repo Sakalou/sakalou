@@ -1,4 +1,5 @@
 import type { InjectionKey } from 'vue';
+
 import type { DocNode } from '#shared/content/doc';
 import type { Coordinate } from '#shared/ride';
 import { slide, type Slide } from '~/entities/photo/gallery';
@@ -6,10 +7,12 @@ import { slide, type Slide } from '~/entities/photo/gallery';
 export interface MapPhoto extends Slide {
   position: Coordinate;
 }
+
 export const locatePhoto: InjectionKey<(frame: HTMLElement) => void> = Symbol('locatePhoto');
 
 export function mapPhotos(post: Post) {
   const result: MapPhoto[] = [];
+
   function visit(nodes: DocNode[]) {
     for (const node of nodes) {
       if (node.type === 'photo') {
@@ -30,6 +33,7 @@ export function mapPhotos(post: Post) {
       } else if ('content' in node && node.content) visit(node.content);
     }
   }
+
   visit(post.body.content);
   return result;
 }

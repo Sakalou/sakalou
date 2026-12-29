@@ -4,6 +4,7 @@
  */
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+
 import type { DocNode } from '../shared/content/doc.ts';
 import { CATEGORIES } from '../shared/utils/category.ts';
 import { CONTENT_DIR, postStatement, readPost, STATEMENT_LIMIT } from './content/post.ts';

@@ -1,15 +1,22 @@
 <script setup lang="ts">
 import { albumOptions, mediaError, writeAlbum, type Album } from './albums';
+
 const props = defineProps<{ albums: Album[]; album?: Album; parent?: string }>();
 const emit = defineEmits<{ close: []; saved: [id: string] }>();
+
 const title = ref(props.album?.title ?? '');
 const description = ref(props.album?.description ?? '');
 const parentId = ref(props.album ? props.album.parentId : props.parent || null);
+
 const options = albumOptions(props.albums).filter((a) => a.id !== props.album?.id);
+
 const busy = ref(false);
 const error = ref('');
+
 const dialog = useTemplateRef('dialog');
+
 onMounted(() => dialog.value?.showModal());
+
 async function save(remove = false) {
   if (
     remove &&
@@ -35,6 +42,7 @@ async function save(remove = false) {
   }
 }
 </script>
+
 <template>
   <dialog
     ref="dialog"
@@ -49,18 +57,22 @@ async function save(remove = false) {
       <label class="field"
         >Описание<textarea v-model="description" rows="3" maxlength="2000" />
       </label>
+
       <label class="field min-w-0"
         >Родительский альбом<select v-model="parentId">
           <option :value="null">Верхний уровень</option>
           <option v-for="a in options" :key="a.id" :value="a.id">{{ a.label }}</option>
         </select></label
       >
+
       <p v-if="error" role="alert" class="error">{{ error }}</p>
+
       <div class="flex flex-wrap gap-3">
         <button class="action" :disabled="busy || !title">Сохранить</button>
         <button type="button" class="secondary" :disabled="busy" @click="emit('close')">
           Отмена
         </button>
+
         <button
           v-if="album"
           type="button"

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import type { D1Database } from '@cloudflare/workers-types';
 import { getPlatformProxy } from 'wrangler';
+
 import type { Doc, DocNode } from '../../shared/content/doc.ts';
 import { isCategory } from '../../shared/utils/category.ts';
 import { readPost } from '../content/post.ts';
@@ -16,6 +17,7 @@ interface PostRow {
   cover_photo_id: string | null;
   updated_at: number;
 }
+
 interface Entry {
   path: string;
   photoId: string;
@@ -26,11 +28,13 @@ export function linkPhotos(doc: Doc, post: string, cover: string) {
   const manifest: Entry[] = JSON.parse(readFileSync('.data/imagekit/manifest.json', 'utf8'));
   const files = new Map(manifest.map((e) => [e.path, e]));
   const used = new Set<string>();
+
   function lookup(file: string) {
     const entry = files.get(post + '/' + file);
     assert(entry?.sha256, 'Нет обработанного снимка ' + file);
     return entry.photoId;
   }
+
   function convert(nodes: DocNode[]) {
     for (const node of nodes) {
       if (node.type === 'photo') {
@@ -42,6 +46,7 @@ export function linkPhotos(doc: Doc, post: string, cover: string) {
       } else if ('content' in node && node.content) convert(node.content);
     }
   }
+
   convert(doc.content);
   return { body: JSON.stringify(doc), coverId: lookup(cover), ids: [...used] };
 }

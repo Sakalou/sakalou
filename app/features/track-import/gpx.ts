@@ -1,5 +1,6 @@
 import { gpxStart, gpxEnd } from '../../../shared/ride';
 import { SaxesParser } from 'saxes';
+
 import type { Point } from '../../../shared/admin/tracks';
 import { summarize } from './geometry';
 

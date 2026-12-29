@@ -8,11 +8,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { getPlatformProxy } from 'wrangler';
+
 import { uploadTrack } from '../server/services/admin/tracks';
 import { trackStorage } from '../server/storage/tracks';
 import { parseGpx, exportGpx } from '../app/features/track-import/gpx';
 import type { R2Bucket, D1Database } from '@cloudflare/workers-types';
 import { drizzle } from 'drizzle-orm/d1';
+
 import * as schema from '../server/db/schema';
 import { saveArticle, changePublication } from '../server/services/admin/posts';
 import { getEditorArticle, listAdminPosts } from '../server/db/queries/adminPosts';
@@ -26,6 +28,7 @@ test('Миграция, изоляция черновика и одна пред
   t.after(() => proxy.dispose());
   const binding = proxy.env.DB;
   const db = drizzle(binding, { schema });
+
   async function migrate(name: string) {
     const sql = readFileSync(`migrations/${name}.sql`, 'utf8');
     await binding.batch(
@@ -36,6 +39,7 @@ test('Миграция, изоляция черновика и одна пред
         .map((s) => binding.prepare(s))
     );
   }
+
   for (const name of ['0000_create_posts', '0001_media_library', '0002_post_editor'])
     await migrate(name);
   await binding.batch([
@@ -79,6 +83,7 @@ test('Миграция, изоляция черновика и одна пред
   ];
   assert.deepEqual(first.trackIds, []);
   const storage = trackStorage(proxy.env.TRACKS);
+
   async function upload(n: number) {
     const gpx = exportGpx([
       [
@@ -96,6 +101,7 @@ test('Миграция, изоляция черновика и одна пред
     assert.equal(await (await proxy.env.TRACKS.get(track.id + '/original'))?.text(), gpx);
     return track.id;
   }
+
   const trackIds = [await upload(2), await upload(1)];
   const trackOverrides = { distance: 25, minAltitude: -2 };
   for (const ids of [[crypto.randomUUID()], [...trackIds, ...trackIds]])

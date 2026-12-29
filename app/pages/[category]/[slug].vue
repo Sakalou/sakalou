@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { getPhotoSrc } from '~/entities/photo';
+
 const { category, slug } = useRoute().params;
+
 if (!isCategory(category) || typeof slug !== 'string' || !slug) {
   throwPageError({ statusCode: 404 });
 }
 
 const { data, error } = await useFetch(`/api/posts/${category}/${encodeURIComponent(slug)}`);
+
 if (error.value) throwPageError(error.value);
 
 const post = data.value;
+
 if (!post) throwPageError({ statusCode: 404 });
 
 const crumbs = useBreadcrumbs([
@@ -17,9 +21,11 @@ const crumbs = useBreadcrumbs([
 ]);
 
 const cover = post.coverPhotoId ? post.photos[post.coverPhotoId] : undefined;
+
 const image = cover
   ? new URL(getPhotoSrc(cover, 1280), useRequestURL()).href
   : photoUrl(category, slug, post.cover, 'w-1200,f-webp,q-70');
+
 const url = usePageSeo({
   path: `/${category}/${encodeURIComponent(slug)}`,
   title: post.seoTitle ?? post.title,
@@ -52,7 +58,7 @@ useHead({
 </script>
 
 <template>
-  <div class="flex flex-col gap-y-5 sm:gap-y-6">
+  <div class="@container flex flex-col gap-y-5 sm:gap-y-6">
     <GeneralBreadcrumbs :items="crumbs" />
     <PostArticle :post />
   </div>

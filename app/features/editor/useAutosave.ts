@@ -10,11 +10,13 @@ export function useAutosave(
   importing: Ref<boolean>
 ) {
   const router = useRouter();
+
   const dirty = ref(false);
   const saving = ref(false);
   const conflict = ref(false);
   const problem = ref('');
   const savedAt = ref('');
+
   let generation = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: Promise<void> | undefined;
@@ -33,6 +35,7 @@ export function useAutosave(
   const fields = (Object.keys(form) as (keyof ArticleForm)[]).filter(
     (key) => key !== 'id' && key !== 'editorRevision'
   );
+
   watch(
     fields.map((key) => () => form[key]),
     () => {
@@ -140,24 +143,29 @@ export function useAutosave(
     event.preventDefault();
     if (!event.repeat) void flush();
   }
+
   function warn(event: BeforeUnloadEvent) {
     if (dirty.value || importing.value) {
       event.preventDefault();
       event.returnValue = true;
     }
   }
+
   function online() {
     if (dirty.value) void flush();
   }
+
   function visibility() {
     if (document.hidden && dirty.value) void flush();
   }
+
   onMounted(() => {
     window.addEventListener('keydown', shortcut);
     window.addEventListener('beforeunload', warn);
     window.addEventListener('online', online);
     document.addEventListener('visibilitychange', visibility);
   });
+
   onBeforeUnmount(() => {
     disposed = true;
     clearTimeout(timer);
@@ -166,6 +174,7 @@ export function useAutosave(
     window.removeEventListener('online', online);
     document.removeEventListener('visibilitychange', visibility);
   });
+
   onBeforeRouteLeave(async () => {
     if (busy.value || importing.value) return false;
     if (!dirty.value) return true;
@@ -180,6 +189,7 @@ export function useAutosave(
       leaving = false;
     }
   });
+
   function published() {
     clearTimeout(timer);
     savedAt.value = '';
@@ -187,5 +197,6 @@ export function useAutosave(
     dirty.value = false;
     problem.value = '';
   }
+
   return { dirty, saving, conflict, problem, savedAt, flush, published };
 }

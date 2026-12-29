@@ -1,6 +1,7 @@
 <script setup lang="ts">
 useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Редакция' });
 </script>
+
 <template>
   <div class="studio mx-auto flex w-full max-w-[1350px] grow flex-col gap-y-12 px-5 md:px-10">
     <SiteMasthead admin>
@@ -11,18 +12,23 @@ useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Ред
         <NuxtLink to="/admin" exact-active-class="text-(--accent) underline underline-offset-4"
           >Публикации</NuxtLink
         >
+
         <NuxtLink
           to="/admin/media"
           exact-active-class="text-(--accent) underline underline-offset-4"
           >Медиатека</NuxtLink
         >
+
         <a href="/" target="_blank" rel="noopener">Открыть сайт ↗</a>
       </nav>
     </SiteMasthead>
+
     <main class="grow text-neutral-950 dark:text-neutral-100"><slot /></main>
+
     <footer aria-hidden="true" class="h-12 sm:h-14" />
   </div>
 </template>
+
 <style>
 .studio > main:has(.article-editor) + footer {
   display: none;

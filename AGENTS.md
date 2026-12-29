@@ -6,6 +6,8 @@
 
 Проверь `git status -sb`. Перед разработкой прочти [архитектуру](docs/architecture.md), затем только файлы по задаче. [README](README.md) описывает локальный запуск и деплой. Старую переписку и архив миграции для обычных задач читать не нужно.
 
+Перед изменением Vue и TypeScript прочти [соглашения о стиле кода](docs/code-style.md). Отделяй импорты, функции и смысловые блоки пустыми строками. В крупных компонентах группируй логику по задачам, в шаблонах разделяй самостоятельные блоки. Сохраняй порядок инициализации зависимостей.
+
 - **Публичный сайт.** Nuxt 4, Nitro `cloudflare_module`, Tailwind 4. Главная и разделы `blog` и `rides` в `app/pages/`. Статья — `app/pages/[category]/[slug].vue`. Чтение через `server/api/posts/` и `server/db/queries/`. Публично выдаём только опубликованные записи и разрешённые поля.
 - **Редакция.** `/admin` и `/admin/new` уже в production. Интерфейс в `app/features/editor/`, форма и правила публикации в `shared/admin/article.ts`, API в `server/api/admin/`, запись в `server/services/admin/posts.ts`. Tiptap сохраняет ProseMirror JSON по контракту `shared/content/doc.ts`. Рендер через Vue-компоненты в `app/components/doc/`.
 - **Доступ.** Cloudflare Access защищает `/admin` и `/api/admin` с подмаршрутами. Каждый административный API вызывает `requireAdmin(event)` из `server/utils/admin.ts`. Сохраняй проверку JWT, Origin и заголовка X-Editor для записи. Локальное исключение только в dev на loopback. Ссылка «Редакция» в публичной шапке показывается после проверки /api/admin/session.

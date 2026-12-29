@@ -5,6 +5,7 @@ import { youtubeId } from '../../../shared/content/youtube';
 import { createError } from 'h3';
 import { z } from 'zod';
 import { and, eq, inArray, sql } from 'drizzle-orm';
+
 import type { Db } from '../../utils/db';
 import {
   posts,
@@ -18,6 +19,7 @@ import { photoIds, publicationError } from '../../../shared/admin/article';
 import type { DocNode } from '../../../shared/content/doc';
 
 const photoId = z.string().regex(/^p_[a-zA-Z0-9_-]{1,70}$/);
+
 const marks = z.union([
   z.object({ type: z.enum(['bold', 'italic', 'strike', 'code']) }),
   z.object({
@@ -31,6 +33,7 @@ const marks = z.union([
     })
   })
 ]);
+
 const inline = z.union([
   z.object({
     type: z.literal('text'),
@@ -39,16 +42,20 @@ const inline = z.union([
   }),
   z.object({ type: z.literal('hardBreak') })
 ]);
+
 const paragraph = z.object({ type: z.literal('paragraph'), content: z.array(inline).optional() });
+
 const heading = z.object({
   type: z.literal('heading'),
   attrs: z.object({ level: z.union([z.literal(2), z.literal(3)]) }),
   content: z.array(inline).optional()
 });
+
 const photo = z.object({
   type: z.literal('photo'),
   attrs: z.object({ photoId, caption: z.string().max(1000).optional() })
 });
+
 const block: z.ZodType<DocNode> = z.lazy(() =>
   z.union([
     paragraph,
@@ -70,8 +77,10 @@ const block: z.ZodType<DocNode> = z.lazy(() =>
     })
   ])
 );
+
 const title = z.string().trim().max(240);
 const description = z.string().trim().max(2000);
+
 const input = z.object({
   id: z.number().int().positive().optional(),
   editorRevision: z.string().uuid().optional(),
@@ -247,6 +256,7 @@ const actionSchema = z.object({
   editorRevision: z.uuid(),
   action: z.enum(['discard', 'restore', 'unpublish', 'republish'])
 });
+
 export async function changePublication(db: Db, data: unknown) {
   const parsed = actionSchema.safeParse(data);
   if (!parsed.success)

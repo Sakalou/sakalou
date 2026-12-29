@@ -23,7 +23,9 @@ export function trackStorage(bucket: R2Bucket) {
     getGpx: (id: string) => bucket.get(id + '/track.gpx')
   };
 }
+
 export type TrackStorage = ReturnType<typeof trackStorage>;
+
 export function getTrackStorage(event: H3Event) {
   const bucket = (event.context.cloudflare?.env as { TRACKS?: R2Bucket } | undefined)?.TRACKS;
   if (!bucket) throw createError({ statusCode: 503, message: 'Хранилище треков недоступно.' });

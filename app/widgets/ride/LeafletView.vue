@@ -11,16 +11,23 @@ const props = defineProps<{
   displayed: number[];
   inline: boolean;
 }>();
+
 const emit = defineEmits<{ photo: [indices: number[]] }>();
+
 const root = useTemplateRef('root');
+
 const { maptilerKey } = useRuntimeConfig().public;
+
 const notice = ref('');
 const wheelHint = ref(false);
+
 let hintTimer: number | undefined;
+
 function hideWheelHint() {
   window.clearTimeout(hintTimer);
   wheelHint.value = false;
 }
+
 // Vue слушает колесо до Leaflet. Обычная прокрутка сохраняет действие браузера.
 function onWheel(event: WheelEvent) {
   if (!props.inline) return;
@@ -30,6 +37,7 @@ function onWheel(event: WheelEvent) {
   wheelHint.value = true;
   hintTimer = window.setTimeout(hideWheelHint, 1800);
 }
+
 let map: L.Map | undefined;
 let observer: ResizeObserver | undefined;
 let highlighted: L.Marker | undefined;
@@ -38,9 +46,11 @@ let userView = false;
 const markers: L.Marker[] = [];
 const photos = L.layerGroup();
 const bounds = L.latLngBounds([]);
+
 function controlIcon(name: 'plus' | 'minus' | 'layers') {
   return `<svg aria-hidden="true" width="20" height="20"><use href="/sprite.svg#${name}"/></svg>`;
 }
+
 function fit() {
   if (map && bounds.isValid()) {
     map.fitBounds(bounds, {
@@ -52,11 +62,13 @@ function fit() {
     userView = false;
   }
 }
+
 function resize() {
   if (!map) return;
   map.invalidateSize({ animate: false, debounceMoveend: true });
   if (!userView) fit();
 }
+
 function clearHighlight() {
   if (!highlighted) return;
   window.clearTimeout(highlightTimer);
@@ -67,6 +79,7 @@ function clearHighlight() {
   highlighted.setZIndexOffset(0);
   highlighted = undefined;
 }
+
 function locate(index: number) {
   const marker = markers[index];
   if (!marker || !map) return;
@@ -83,8 +96,11 @@ function locate(index: number) {
   if (point && !map.getBounds().contains(point))
     map.setView(point, map.getZoom(), { animate: false });
 }
+
 defineExpose({ locate, resize });
+
 watch(() => props.inline, hideWheelHint);
+
 onMounted(() => {
   if (!root.value) return;
   const view = L.map(root.value, {
@@ -178,6 +194,7 @@ onMounted(() => {
         .addTo(view);
   }
   if (!props.lines.length) props.pictures.forEach((photo) => bounds.extend(photo.position));
+
   function refreshMarkers() {
     clearHighlight();
     photos.clearLayers();
@@ -210,6 +227,7 @@ onMounted(() => {
       for (const i of indices) markers[i] = marker;
     }
   }
+
   view.on('zoomend', refreshMarkers);
   photos.addTo(view);
   watch(() => props.displayed, refreshMarkers);
@@ -228,6 +246,7 @@ onMounted(() => {
   observer = new ResizeObserver(resize);
   observer.observe(root.value);
 });
+
 onBeforeUnmount(() => {
   clearHighlight();
   hideWheelHint();
@@ -243,6 +262,7 @@ onBeforeUnmount(() => {
     aria-label="Интерактивная карта поездки"
     @wheel.passive="onWheel"
   />
+
   <Transition
     enter-active-class="transition-opacity"
     leave-active-class="transition-opacity"
@@ -258,6 +278,7 @@ onBeforeUnmount(() => {
       >
     </div>
   </Transition>
+
   <button
     class="map-action absolute right-3 bottom-9"
     title="Показать весь маршрут"
@@ -266,6 +287,7 @@ onBeforeUnmount(() => {
   >
     <SiteIcon name="map-fit" />
   </button>
+
   <span
     v-if="notice"
     role="status"
@@ -273,6 +295,7 @@ onBeforeUnmount(() => {
     >{{ notice }}</span
   >
 </template>
+
 <style>
 .ride-map .leaflet-top.leaflet-left {
   display: grid;

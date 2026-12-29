@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { getPlatformProxy } from 'wrangler';
 import type { R2Bucket } from '@cloudflare/workers-types';
 import sharp from 'sharp';
+
 import { createStorage } from '../../server/storage/index.ts';
 
 const { values, positionals } = parseArgs({
@@ -17,12 +18,15 @@ const { values, positionals } = parseArgs({
   },
   allowPositionals: true
 });
+
 const root = '.data/imagekit/processed';
+
 if (
   positionals.length !== (values.all ? 0 : 1) ||
   [values.local, values.remote, values.verify].filter(Boolean).length > 1
 )
   throw Error('Укажите категорию и slug или --all, выберите один режим');
+
 type Source = {
   photoId: string;
   path: string;
@@ -30,13 +34,18 @@ type Source = {
   cover: boolean;
   occurrences: number;
 };
+
 const sources: Source[] = JSON.parse(readFileSync('.data/imagekit/manifest.json', 'utf8'));
 const active = sources.filter((e) => e.cover || e.occurrences);
+
 const posts = values.all
   ? [...new Set(active.map((e) => e.path.split('/').slice(0, 2).join('/')))]
   : positionals;
+
 if (!posts.length) throw Error('Пустой журнал');
+
 const expected = new Map<string, number>();
+
 interface Variant {
   key: string;
   sha256: string;
@@ -44,6 +53,7 @@ interface Variant {
   width: number;
   height: number;
 }
+
 interface Photo {
   sha256: string;
   photoId: string;
@@ -52,6 +62,7 @@ interface Photo {
   height: number;
   variants: Variant[];
 }
+
 async function prepare(post: string) {
   if (!/^[a-z0-9-]+\/[a-z0-9-]+$/.test(post)) throw Error('Неверный путь ' + post);
   const dir = join(root, post);
@@ -62,12 +73,14 @@ async function prepare(post: string) {
   if (manifest.post !== post || manifest.quality !== 82 || !manifest.photos.length)
     throw Error('Проверьте журнал обработки');
   const files = new Map<string, Variant>();
+
   function checked(v: Variant) {
     const data = readFileSync(join(dir, v.key));
     if (data.length !== v.bytes || createHash('sha256').update(data).digest('hex') !== v.sha256)
       throw Error('Повреждён файл ' + v.key);
     return data;
   }
+
   for (const p of manifest.photos) {
     const sizes = new Set(
       [400, 800, 1280, 2048].map((n) => Math.min(n, Math.max(p.width, p.height)))
@@ -133,8 +146,11 @@ async function prepare(post: string) {
 }
 
 const jobs = [];
+
 for (const post of posts) jobs.push(await prepare(post));
+
 const bytes = [...expected.values()].reduce((a, b) => a + b, 0);
+
 console.log({ posts: jobs.length, files: expected.size, bytes });
 if (values.all) {
   const { summary } = JSON.parse(readFileSync(join(root, 'report.json'), 'utf8'));
@@ -167,6 +183,7 @@ if (values.local || values.remote || values.verify) {
       }
     return found;
   }
+
   try {
     const existing = await inventory();
     if (storage) console.log({ existing: existing.size, missing: expected.size - existing.size });
@@ -200,11 +217,14 @@ if (values.local || values.remote || values.verify) {
           }
         }
       }
+
       const queue = files.values();
       const results: Awaited<ReturnType<typeof transfer>>[] = [];
+
       async function worker() {
         for (const v of queue) results.push(await transfer(v));
       }
+
       const batch = await Promise.allSettled(Array.from({ length: values.all ? 12 : 4 }, worker));
       for (const item of batch) if (item.status === 'rejected') throw item.reason;
       if (results.length !== files.size) throw Error('Неполная проверка ' + post);

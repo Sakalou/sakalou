@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { linkLabel, isTrackUrl } from '#shared/trackLinks';
 import { metrics } from '#shared/admin/tracks';
+
 const props = defineProps<{ post: Post; preview?: boolean }>();
+
 const rows = computed(() =>
   Object.entries(metrics).flatMap(([key, [label, unit, digits]]) => {
     const value = props.post.stats?.[key as keyof typeof metrics];
@@ -19,8 +21,10 @@ const rows = computed(() =>
         ];
   })
 );
+
 const links = computed(() => props.post.trackLinks.filter((link) => isTrackUrl(link.url)));
 </script>
+
 <template>
   <section
     class="not-prose mt-12 max-w-3xl border-t border-neutral-200 pt-6 dark:border-neutral-700"
@@ -28,6 +32,7 @@ const links = computed(() => props.post.trackLinks.filter((link) => isTrackUrl(l
   >
     <template v-if="rows.length">
       <h2 class="font-raleway text-2xl font-semibold">Статистика поездки</h2>
+
       <dl class="my-6 grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
         <div v-for="row in rows" :key="row.label" class="flex flex-col-reverse justify-end gap-1">
           <dt class="text-sm leading-5 text-neutral-500 dark:text-neutral-400">{{ row.label }}</dt>
@@ -37,6 +42,7 @@ const links = computed(() => props.post.trackLinks.filter((link) => isTrackUrl(l
         </div>
       </dl>
     </template>
+
     <div class="flex flex-wrap items-center gap-x-6 gap-y-3 text-base">
       <a
         v-if="post.stats && !preview"
@@ -46,6 +52,7 @@ const links = computed(() => props.post.trackLinks.filter((link) => isTrackUrl(l
       >
         <SiteIcon name="arrow-down-tray" />Скачать GPX</a
       >
+
       <a
         v-for="(link, i) in links"
         :key="i"

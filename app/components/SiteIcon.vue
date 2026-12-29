@@ -19,6 +19,7 @@ defineProps<{
     | 'computer-desktop';
 }>();
 </script>
+
 <template>
   <svg aria-hidden="true" width="20" height="20"><use :href="`/sprite.svg#${name}`" /></svg>
 </template>

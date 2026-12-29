@@ -2,19 +2,22 @@
 import { EditorContent, useEditor, VueNodeViewRenderer } from '@tiptap/vue-3';
 import { Plugin, AllSelection } from '@tiptap/pm/state';
 import { Mark, Extension, Node as TiptapNode, type JSONContent } from '@tiptap/core';
-import ArticlePreview from './ArticlePreview.vue';
-import EditorIcon from './EditorIcon.vue';
-import { useEditorPanel } from './useEditorPanel';
-import { addsDuplicate, insertPhoto } from './photoInsertion';
 import StarterKit from '@tiptap/starter-kit';
+
 import { Photo } from '~/entities/photo';
 import { photoIds, publicationError, type ArticleForm } from '#shared/admin/article';
 import type { PhotoMap, PublicPhoto } from '#shared/types/photo';
 import type { Doc } from '#shared/content/doc';
-import { clipboardProps } from './clipboard';
 import { youtubeId } from '#shared/content/youtube';
-import LinkDialog from './LinkDialog.vue';
 import { isArticleLink } from '#shared/content/link';
+import { totals, type EditorTrack } from '#shared/admin/tracks';
+
+import ArticlePreview from './ArticlePreview.vue';
+import EditorIcon from './EditorIcon.vue';
+import { useEditorPanel } from './useEditorPanel';
+import { addsDuplicate, insertPhoto } from './photoInsertion';
+import { clipboardProps } from './clipboard';
+import LinkDialog from './LinkDialog.vue';
 import EditorYoutube from './EditorYoutube.vue';
 import YoutubeDialog from './YoutubeDialog.vue';
 import EditorPhoto from './EditorPhoto.vue';
@@ -22,15 +25,15 @@ import { useAutosave } from './useAutosave';
 import MediaPicker, { type AlbumPosition } from './MediaPicker.vue';
 import TrackLinks from './TrackLinks.vue';
 import TrackImport from '../track-import/TrackImport.vue';
-import { totals, type EditorTrack } from '#shared/admin/tracks';
 
-const trackFiles = shallowRef<EditorTrack[]>([]);
-const importing = ref(false);
-const dateEdited = ref(false);
 const route = useRoute();
 const router = useRouter();
 const newArticle = !route.query.draft;
 const listPath = useState('admin-list-path', () => '/admin');
+
+const trackFiles = shallowRef<EditorTrack[]>([]);
+const importing = ref(false);
+const dateEdited = ref(false);
 
 const form = reactive<ArticleForm>({
   category: 'blog',
@@ -49,30 +52,41 @@ const form = reactive<ArticleForm>({
   showPhotoLocations: true,
   body: { type: 'doc', content: [{ type: 'paragraph' }] }
 });
+
 function updateTracks(files: EditorTrack[]) {
   trackFiles.value = files;
   form.trackIds = files.map((f) => f.id);
 }
-const photos = reactive<PhotoMap>({});
-const picker = ref<'cover' | 'body'>();
+
+// Боковая панель и медиатека
 const { tabs, tab, collapsed, width, desktop, resize, openPanel, startResize, dragResize } =
   useEditorPanel();
+
+const photos = reactive<PhotoMap>({});
+const picker = ref<'cover' | 'body'>();
 const showPhotos = ref(false);
+
 let dragging: PublicPhoto | undefined;
+
 function rememberPickerAlbum(album: string) {
   if (!showPhotos.value) lastAlbum.value = album;
 }
+
 function openPhotos() {
   if (desktop.value) openPanel('photos');
   else picker.value = 'body';
 }
+
 const insertedPhotos = computed(() => new Set(photoIds(form.body)));
+
 // Настройка редактора не входит в форму и не запускает автосохранение.
 const lastAlbum = ref('');
 const positions = shallowRef<Record<string, AlbumPosition>>({});
+
 function rememberPosition(album: string, position: AlbumPosition) {
   positions.value = { ...positions.value, [album]: position };
 }
+
 watch([positions, () => form.id], ([value, id]) => {
   if (!id || !Object.keys(value).length) return;
   try {
@@ -81,9 +95,11 @@ watch([positions, () => form.id], ([value, id]) => {
     // Если браузер запретил запись, позиции остаются в памяти.
   }
 });
+
 function albumKey(id: number) {
   return 'sakalou:editor:album:' + id;
 }
+
 watch([lastAlbum, () => form.id], ([album, id]) => {
   if (!id) return;
   try {
@@ -93,23 +109,31 @@ watch([lastAlbum, () => form.id], ([album, id]) => {
     // При недоступном хранилище выбор остаётся в памяти редактора.
   }
 });
+
 const cover = computed(() => (form.coverPhotoId ? photos[form.coverPhotoId] : undefined));
+
 const preview = ref(false);
+
 const menu = useTemplateRef<HTMLDetailsElement>('menu');
+
 function closeMenu(event?: Event) {
   if (!menu.value?.open || (event?.target instanceof Node && menu.value.contains(event.target)))
     return;
   menu.value.open = false;
   if (!event) menu.value.querySelector('summary')?.focus();
 }
+
 onMounted(() => {
   document.addEventListener('pointerdown', closeMenu);
   document.addEventListener('focusin', closeMenu);
 });
+
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', closeMenu);
   document.removeEventListener('focusin', closeMenu);
 });
+
+// Состояние публикации и автосохранение
 const busy = ref(false);
 const ready = ref(!route.query.draft);
 
@@ -117,10 +141,13 @@ watchEffect(() => {
   if (ready.value && desktop.value && !collapsed.value && tab.value === 'photos')
     showPhotos.value = true;
 });
+
 const status = ref<'published' | 'unpublished' | 'draft'>('draft');
-const locked = computed(() => status.value !== 'draft');
 const hasDraft = ref(false);
 const hasPrevious = ref(false);
+
+const locked = computed(() => status.value !== 'draft');
+
 const confirmations = {
   discard: 'Удалить сохранённые правки? Последняя публикация и её история сохранятся.',
   restore: 'Скопировать предыдущую публикацию в черновик? На сайте ничего не изменится.',
@@ -128,6 +155,7 @@ const confirmations = {
     'Снять статью с публикации? Она станет недоступна по ссылке. Текст и черновик сохранятся.',
   republish: 'Вернуть на сайт последнюю опубликованную версию без правок из черновика?'
 };
+
 async function change(action: keyof typeof confirmations) {
   closeMenu();
   if (dirty.value || busy.value || !window.confirm(`«${form.title}». ${confirmations[action]}`))
@@ -149,7 +177,9 @@ async function change(action: keyof typeof confirmations) {
     busy.value = false;
   }
 }
+
 const error = ref('');
+
 const { dirty, saving, conflict, problem, savedAt, flush, published } = useAutosave(
   form,
   ready,
@@ -157,6 +187,7 @@ const { dirty, saving, conflict, problem, savedAt, flush, published } = useAutos
   hasDraft,
   importing
 );
+
 const saveLabel = computed(() => {
   if (!ready.value) return '';
   if (busy.value || saving.value) return 'Сохранение…';
@@ -165,10 +196,13 @@ const saveLabel = computed(() => {
   if (savedAt.value) return 'Сохранено в ' + savedAt.value;
   return form.id ? 'Сохранено' : '';
 });
+
 const seo = useTemplateRef('seo');
+
 const linkOpen = ref(false);
 const youtubeOpen = ref(false);
 const linkHint = ref(false);
+
 function openLink() {
   const instance = editor.value;
   if (!instance) return;
@@ -180,6 +214,8 @@ function openLink() {
   linkHint.value = !$from.parent.isTextblock || !$from.sameParent($to) || instance.isActive('code');
   linkOpen.value = !linkHint.value;
 }
+
+// Расширения и настройки Tiptap
 const photoNode = TiptapNode.create({
   name: 'photo',
   group: 'block',
@@ -206,6 +242,7 @@ const photoNode = TiptapNode.create({
     return VueNodeViewRenderer(EditorPhoto);
   }
 });
+
 const editor = useEditor({
   extensions: [
     StarterKit.configure({
@@ -314,6 +351,7 @@ const editor = useEditor({
     form.body = editor.getJSON() as Doc;
   }
 });
+
 function clearFormatting() {
   const instance = editor.value;
   if (!instance) return;
@@ -350,6 +388,7 @@ const previewPost = computed<Post>(() => ({
     ? { ...totals(trackFiles.value), ...form.trackOverrides }
     : undefined
 }));
+
 onMounted(async () => {
   if (!route.query.draft) return;
   try {
@@ -400,10 +439,12 @@ function pick(photo: PublicPhoto, position?: number) {
   }
   picker.value = undefined;
 }
+
 function copySeo() {
   form.seoTitle = form.socialTitle = form.title;
   form.seoDescription = form.socialDescription = form.description;
 }
+
 async function publishArticle() {
   if (importing.value || saving.value || busy.value || conflict.value) return;
   error.value = '';
@@ -459,6 +500,7 @@ async function publishArticle() {
   if (tab && !tab.closed) tab.location.replace('/' + form.category + '/' + form.slug);
 }
 </script>
+
 <template>
   <div class="sticky top-0 z-30 mb-5 bg-white dark:bg-neutral-900">
     <div
@@ -467,6 +509,7 @@ async function publishArticle() {
       <NuxtLink :to="listPath" class="flex items-center gap-1.5 hover:underline"
         ><EditorIcon name="ArrowLeft" />Публикации</NuxtLink
       >
+
       <h1 class="truncate border-l border-(--line) pl-2 text-(--muted) sm:pl-4">
         {{
           !ready
@@ -483,6 +526,7 @@ async function publishArticle() {
           · Есть правки</span
         >
       </h1>
+
       <span class="max-w-36 truncate text-right lg:max-w-none" aria-live="polite">
         <button
           v-if="saveLabel"
@@ -494,6 +538,7 @@ async function publishArticle() {
           {{ saveLabel }}
         </button>
       </span>
+
       <div class="col-span-3 flex items-center justify-end gap-2 lg:col-span-1">
         <button
           class="grid size-8 place-items-center rounded hover:bg-(--hover)"
@@ -505,6 +550,7 @@ async function publishArticle() {
         >
           <EditorIcon name="Eye" />
         </button>
+
         <button
           class="action"
           :disabled="
@@ -514,6 +560,7 @@ async function publishArticle() {
         >
           Опубликовать<span v-if="locked" class="hidden sm:inline">изменения</span>
         </button>
+
         <details
           v-if="ready && locked"
           ref="menu"
@@ -527,6 +574,7 @@ async function publishArticle() {
           >
             <EditorIcon name="EllipsisHorizontal" />
           </summary>
+
           <div
             class="absolute top-full right-0 mt-1 grid max-h-[60dvh] w-72 max-w-[85vw] gap-1 overflow-y-auto rounded-lg border border-(--line) bg-(--surface) p-2 shadow-lg [&>*]:rounded [&>*]:px-3 [&>*]:py-2 [&>a:hover]:bg-(--hover) [&>button:enabled:hover]:bg-(--hover)"
           >
@@ -539,6 +587,7 @@ async function publishArticle() {
               @click="closeMenu()"
               >Открыть на сайте ↗</a
             >
+
             <button
               v-if="hasDraft"
               class="text-left"
@@ -555,6 +604,7 @@ async function publishArticle() {
             >
               Восстановить предыдущую версию в черновик
             </button>
+
             <button
               v-if="status === 'published'"
               class="text-left"
@@ -571,6 +621,7 @@ async function publishArticle() {
             >
               Вернуть последнюю публикацию
             </button>
+
             <span v-if="dirty" class="muted"
               >Для управления версиями сначала сохраните изменения.</span
             >
@@ -578,6 +629,7 @@ async function publishArticle() {
         </details>
       </div>
     </div>
+
     <div
       v-if="problem || error"
       class="editor-alerts flex h-16 flex-col overflow-y-auto bg-red-50 px-3 py-1 dark:bg-red-950"
@@ -590,12 +642,14 @@ async function publishArticle() {
       </p>
     </div>
   </div>
+
   <ArticlePreview
     v-if="preview"
     :post="previewPost"
     :track-ids="form.trackIds"
     @close="preview = false"
   />
+
   <div
     v-show="ready"
     :inert="busy"
@@ -619,6 +673,7 @@ async function publishArticle() {
         rows="2"
         class="article-title w-full resize-y font-raleway text-2xl font-semibold placeholder:text-neutral-400 lg:text-4xl"
       />
+
       <div
         v-if="editor"
         class="tools sticky top-(--editor-top) z-10 mb-5 flex flex-wrap gap-0.5 border-y border-(--line) bg-white py-2 text-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
@@ -629,6 +684,7 @@ async function publishArticle() {
         <button title="Отменить" aria-label="Отменить" @click="editor.chain().focus().undo().run()">
           <EditorIcon name="ArrowUturnLeft" />
         </button>
+
         <button
           title="Повторить"
           aria-label="Повторить"
@@ -636,7 +692,9 @@ async function publishArticle() {
         >
           <EditorIcon name="ArrowUturnRight" />
         </button>
+
         <span aria-hidden="true" class="mx-0.5 h-5 w-px self-center bg-(--line)" />
+
         <button
           title="Заголовок H2"
           :aria-pressed="editor.isActive('heading', { level: 2 })"
@@ -645,6 +703,7 @@ async function publishArticle() {
         >
           <EditorIcon name="H2" />
         </button>
+
         <button
           title="Заголовок H3"
           :aria-pressed="editor.isActive('heading', { level: 3 })"
@@ -653,7 +712,9 @@ async function publishArticle() {
         >
           <EditorIcon name="H3" />
         </button>
+
         <span aria-hidden="true" class="mx-0.5 h-5 w-px self-center bg-(--line)" />
+
         <button
           title="Жирный"
           :aria-pressed="editor.isActive('bold')"
@@ -662,6 +723,7 @@ async function publishArticle() {
         >
           <EditorIcon name="Bold" />
         </button>
+
         <button
           title="Курсив"
           :aria-pressed="editor.isActive('italic')"
@@ -670,6 +732,7 @@ async function publishArticle() {
         >
           <EditorIcon name="Italic" />
         </button>
+
         <button
           title="Зачёркнутый"
           :aria-pressed="editor.isActive('strike')"
@@ -678,7 +741,9 @@ async function publishArticle() {
         >
           <EditorIcon name="Strikethrough" />
         </button>
+
         <span aria-hidden="true" class="mx-0.5 h-5 w-px self-center bg-(--line)" />
+
         <button
           title="Маркированный список"
           :aria-pressed="editor.isActive('bulletList')"
@@ -687,6 +752,7 @@ async function publishArticle() {
         >
           <EditorIcon name="ListBullet" />
         </button>
+
         <button
           title="Нумерованный список"
           :aria-pressed="editor.isActive('orderedList')"
@@ -695,6 +761,7 @@ async function publishArticle() {
         >
           <EditorIcon name="NumberedList" />
         </button>
+
         <button
           title="Цитата"
           :aria-pressed="editor.isActive('blockquote')"
@@ -703,6 +770,7 @@ async function publishArticle() {
         >
           <EditorIcon name="Quote" />
         </button>
+
         <button
           title="Горизонтальный разделитель"
           aria-label="Горизонтальный разделитель"
@@ -710,7 +778,9 @@ async function publishArticle() {
         >
           <EditorIcon name="Minus" />
         </button>
+
         <span aria-hidden="true" class="mx-0.5 h-5 w-px self-center bg-(--line)" />
+
         <button
           title="Сбросить форматирование, сохранив ссылки"
           aria-label="Сбросить форматирование, сохранив ссылки"
@@ -718,7 +788,9 @@ async function publishArticle() {
         >
           <EditorIcon name="Clear" />
         </button>
+
         <span aria-hidden="true" class="mx-0.5 h-5 w-px self-center bg-(--line)" />
+
         <button
           title="Ссылка (Ctrl/⌘ + K)"
           :aria-pressed="editor.isActive('link')"
@@ -727,9 +799,11 @@ async function publishArticle() {
         >
           <EditorIcon name="Link" />
         </button>
+
         <button title="Вставить фотографию" aria-label="Вставить фотографию" @click="openPhotos">
           <EditorIcon name="Photo" />
         </button>
+
         <button
           title="Вставить видео YouTube"
           aria-label="Вставить видео YouTube"
@@ -737,12 +811,15 @@ async function publishArticle() {
         >
           <EditorIcon name="VideoCamera" />
         </button>
+
         <p v-if="linkHint" role="alert" class="error w-full">
           Поставьте курсор в текст или выделите слова внутри одного абзаца без кода.
         </p>
       </div>
+
       <EditorContent :editor="editor" class="editor-area isolate" />
     </section>
+
     <aside v-if="desktop && collapsed" class="sticky top-(--editor-top)">
       <button
         class="grid size-9 place-items-center hover:bg-(--hover)"
@@ -753,6 +830,7 @@ async function publishArticle() {
         <EditorIcon name="ChevronDoubleLeft" />
       </button>
     </aside>
+
     <aside v-show="!desktop || !collapsed" class="relative min-w-0 self-stretch">
       <button
         v-if="desktop"
@@ -765,6 +843,7 @@ async function publishArticle() {
         @keydown.right.prevent="resize(width - 20)"
         @dblclick="resize(360)"
       />
+
       <div
         class="flex min-w-0 flex-col gap-3 lg:sticky lg:top-(--editor-top) lg:h-[calc(100dvh-var(--editor-top))]"
       >
@@ -784,6 +863,7 @@ async function publishArticle() {
               {{ label }}
             </button>
           </template>
+
           <button
             v-if="desktop"
             title="Свернуть панель"
@@ -794,6 +874,7 @@ async function publishArticle() {
             <EditorIcon name="ChevronDoubleRight" />
           </button>
         </div>
+
         <MediaPicker
           v-if="showPhotos"
           v-show="desktop && tab === 'photos'"
@@ -807,18 +888,21 @@ async function publishArticle() {
           @pick="pick"
           @drag-photo="dragging = $event"
         />
+
         <div
           v-show="tab === 'article' || (!desktop && tab === 'photos')"
           class="divide-y divide-(--line) overflow-y-auto px-1 pb-1"
         >
           <div class="space-y-4 pb-5">
             <h2 class="font-semibold">Параметры статьи</h2>
+
             <label class="field"
               >Раздел<select v-model="form.category" :disabled="locked || importing">
                 <option value="blog">Блог</option>
                 <option value="rides">Велоотчёты</option>
               </select></label
             >
+
             <label class="field"
               >Адрес<input
                 v-model.trim="form.slug"
@@ -828,6 +912,7 @@ async function publishArticle() {
                 autocapitalize="off"
               /><small>/{{ form.category }}/{{ form.slug || '…' }}</small></label
             >
+
             <label class="field"
               >{{ form.category === 'rides' ? 'Дата поездки' : 'Дата статьи'
               }}<input v-model="form.date" type="date" @input="dateEdited = true"
@@ -836,13 +921,16 @@ async function publishArticle() {
             <label class="field"
               >Описание для карточки<textarea v-model="form.description" rows="3" />
             </label>
+
             <label class="flex items-start gap-2 text-sm"
               ><input v-model="form.showPhotoLocations" class="mt-1" type="checkbox" />Показывать
               разрешённые координаты фотографий</label
             >
           </div>
+
           <div class="grid gap-3 py-5">
             <h2 class="font-semibold">Обложка</h2>
+
             <Photo
               v-if="cover"
               :photo="cover"
@@ -850,29 +938,36 @@ async function publishArticle() {
               sizes="300px"
               class="aspect-4/3 overflow-hidden"
             />
+
             <button class="secondary" @click="picker = 'cover'">
               {{ cover ? 'Заменить обложку' : 'Выбрать обложку' }}
             </button>
           </div>
+
           <details ref="seo" class="py-5">
             <summary class="font-semibold">Поиск и соцсети</summary>
+
             <div class="mt-4 grid gap-4">
               <button class="secondary" @click="copySeo">Скопировать из статьи</button>
+
               <label class="field"
                 >Заголовок для поиска<input v-model="form.seoTitle" /><small
                   >{{ form.seoTitle.length }} знаков · ориентир 50–60</small
                 ></label
               >
+
               <label class="field"
                 >Описание для поиска<textarea v-model="form.seoDescription" rows="3" /><small
                   >{{ form.seoDescription.length }} знаков · ориентир 120–160</small
                 ></label
               >
+
               <label class="field"
                 >Заголовок для соцсетей<input v-model="form.socialTitle" /><small
                   >{{ form.socialTitle.length }} знаков · ориентир до 70</small
                 ></label
               >
+
               <label class="field"
                 >Описание для соцсетей<textarea v-model="form.socialDescription" rows="3" /><small
                   >{{ form.socialDescription.length }} знаков · ориентир до 200</small
@@ -881,8 +976,10 @@ async function publishArticle() {
             </div>
           </details>
         </div>
+
         <div v-show="tab === 'tracks'" class="divide-y divide-(--line) overflow-y-auto px-1 pb-1">
           <TrackLinks v-model="form.trackLinks" />
+
           <TrackImport
             v-model:date="form.date"
             v-model:corrections="form.trackOverrides"
@@ -895,6 +992,7 @@ async function publishArticle() {
       </div>
     </aside>
   </div>
+
   <LinkDialog
     v-if="linkOpen && editor"
     :editor="editor"
@@ -903,11 +1001,13 @@ async function publishArticle() {
       editor.commands.focus();
     "
   />
+
   <YoutubeDialog
     v-if="youtubeOpen"
     @close="youtubeOpen = false"
     @save="editor?.chain().focus().insertContent({ type: 'youtube', attrs: $event }).run()"
   />
+
   <MediaPicker
     v-if="picker"
     :initial-album="lastAlbum"
@@ -920,6 +1020,7 @@ async function publishArticle() {
     @pick="pick"
   />
 </template>
+
 <style scoped>
 button.save-status:disabled {
   opacity: 1;

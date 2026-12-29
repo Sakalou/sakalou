@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Photo } from '~/entities/photo';
+
 const props = defineProps<{
   post: PostPreview;
   priority?: boolean;
@@ -10,6 +11,7 @@ const props = defineProps<{
 const CARD_WIDTHS = [1440, 1080, 736, 368];
 
 const src = computed(() => photoUrl(props.post.category, props.post.slug, props.post.cover));
+
 const srcset = computed(() =>
   photoSrcset(
     props.post.category,
@@ -51,6 +53,7 @@ const srcset = computed(() =>
           {{ formatDate(post.date) }}
         </time>
       </span>
+
       <span class="bg-white/90 box-decoration-clone px-1 py-0.5 font-raleway font-semibold">
         {{ post.title }}
       </span>

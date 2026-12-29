@@ -30,6 +30,7 @@ export interface MediaPhotoNode {
   type: 'photo';
   attrs: { photoId: string; caption?: string };
 }
+
 export type PhotoNode = LegacyPhotoNode | MediaPhotoNode;
 
 export interface YoutubeNode {

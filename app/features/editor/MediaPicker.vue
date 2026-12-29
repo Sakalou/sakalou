@@ -4,12 +4,14 @@ import type { PublicPhoto } from '#shared/types/photo';
 import EditorIcon from './EditorIcon.vue';
 import { slide, useGallery } from '~/entities/photo/gallery';
 import { UploadPhotos, albumOptions, writeAlbum, mediaError } from '~/features/media';
+
 export interface AlbumPosition {
   top: number;
   count: number;
   anchor?: string;
   delta?: number;
 }
+
 const props = defineProps<{
   cover: boolean;
   inline?: boolean;
@@ -17,6 +19,7 @@ const props = defineProps<{
   initialAlbum: string;
   positions: Record<string, AlbumPosition>;
 }>();
+
 const emit = defineEmits<{
   pick: [photo: PublicPhoto];
   dragPhoto: [photo: PublicPhoto | undefined];
@@ -24,19 +27,26 @@ const emit = defineEmits<{
   selectAlbum: [id: string];
   remember: [album: string, position: AlbumPosition];
 }>();
+
+const gallery = useGallery();
+
 const dialog = useTemplateRef<HTMLElement>('dialog');
 const sentinel = useTemplateRef('sentinel');
+
 const hideUsed = ref(false);
 const showUpload = ref(false);
-const gallery = useGallery();
 const adding = ref(false);
+
 const visible = computed(() =>
   hideUsed.value ? items.value.filter((photo) => !props.insertedPhotos.has(photo.id)) : items.value
 );
+
 const used = computed(
   () => items.value.filter((photo) => props.insertedPhotos.has(photo.id)).length
 );
+
 const available = (photo: PublicPhoto) => props.cover || !props.insertedPhotos.has(photo.id);
+
 function drag(event: DragEvent, photo: PublicPhoto) {
   if (!event.dataTransfer || !available(photo)) {
     event.preventDefault();
@@ -46,6 +56,7 @@ function drag(event: DragEvent, photo: PublicPhoto) {
   event.dataTransfer.setData('application/x-sakalou-photo', photo.id);
   emit('dragPhoto', photo);
 }
+
 async function zoom(index: number) {
   if (loading.value) return;
   if (album.value && more.value) {
@@ -58,12 +69,15 @@ async function zoom(index: number) {
     index
   );
 }
+
 let observer: IntersectionObserver | undefined;
 let timer: ReturnType<typeof setTimeout>;
+
 function toggleUpload() {
   showUpload.value = !showUpload.value;
   if (showUpload.value && dialog.value) dialog.value.scrollTop = 0;
 }
+
 function scheduleRemember() {
   clearTimeout(timer);
   timer = setTimeout(remember, 200);
@@ -71,8 +85,10 @@ function scheduleRemember() {
 
 const grid = useTemplateRef('grid');
 const header = useTemplateRef('header');
+
 let shownAlbum = '';
 let shownQuery = '';
+
 function remember() {
   const el = dialog.value;
   if (
@@ -95,6 +111,7 @@ function remember() {
     delta: anchor ? anchor.getBoundingClientRect().top - edge : undefined
   });
 }
+
 function restore(position?: AlbumPosition) {
   const el = dialog.value;
   if (!el?.clientHeight || !grid.value || !position || !Number.isFinite(position.top)) return;
@@ -109,26 +126,33 @@ function restore(position?: AlbumPosition) {
       position.delta;
   } else el.scrollTop = position.top;
 }
+
 function close(photo?: PublicPhoto) {
   remember();
   if (photo && !available(photo)) return;
   if (photo) emit('pick', photo);
   else emit('close');
 }
+
 const search = ref('');
 const items = ref<PublicPhoto[]>([]);
 const loading = ref(false);
 const uploading = ref(false);
+
 const busy = computed(() => loading.value || uploading.value || adding.value);
+
 const error = ref('');
 const offset = ref(0);
 const more = ref(false);
 const album = ref(props.initialAlbum);
+
 const { data: albums, execute: loadAlbums } = useFetch('/api/admin/albums', {
   server: false,
   immediate: false
 });
+
 const options = computed(() => albumOptions(albums.value ?? []));
+
 async function load(reset = false, uploadedIds?: string[], rest = false) {
   if (loading.value) return;
   if (reset) {
@@ -181,10 +205,12 @@ async function load(reset = false, uploadedIds?: string[], rest = false) {
     loading.value = false;
   }
 }
+
 function selectAlbum() {
   emit('selectAlbum', album.value);
   load(true);
 }
+
 async function uploaded(ids: string[]) {
   adding.value = true;
   try {
@@ -199,7 +225,9 @@ async function uploaded(ids: string[]) {
     adding.value = false;
   }
 }
+
 onBeforeRouteLeave(() => !uploading.value && !adding.value);
+
 watch(
   sentinel,
   (el, old) => {
@@ -208,6 +236,7 @@ watch(
   },
   { flush: 'post' }
 );
+
 onMounted(async () => {
   if (dialog.value instanceof HTMLDialogElement) dialog.value.showModal();
   if (props.inline && dialog.value) {
@@ -234,6 +263,7 @@ onMounted(async () => {
   loading.value = false;
   await load(true);
 });
+
 onBeforeUnmount(() => {
   clearTimeout(timer);
   remember();
@@ -241,6 +271,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('pagehide', remember);
 });
 </script>
+
 <template>
   <component
     :is="inline ? 'div' : 'dialog'"
@@ -266,12 +297,14 @@ onBeforeUnmount(() => {
           ×
         </button>
       </div>
+
       <label class="field"
         ><select v-model="album" aria-label="Альбом" :disabled="busy" @change="selectAlbum">
           <option value="">Все альбомы</option>
           <option v-for="a in options" :key="a.id" :value="a.id">{{ a.label }}</option>
         </select></label
       >
+
       <form class="flex gap-2" @submit.prevent="load(true)">
         <label class="field min-w-0 grow"
           ><input
@@ -283,6 +316,7 @@ onBeforeUnmount(() => {
             :disabled="busy"
             @search="!search && load(true)"
         /></label>
+
         <button
           class="grid w-9 place-items-center rounded-lg border border-(--line)"
           :disabled="busy"
@@ -291,6 +325,7 @@ onBeforeUnmount(() => {
         >
           <EditorIcon name="MagnifyingGlass" />
         </button>
+
         <button
           type="button"
           class="grid w-9 place-items-center rounded-lg border border-(--line)"
@@ -302,6 +337,7 @@ onBeforeUnmount(() => {
           <EditorIcon name="Plus" />
         </button>
       </form>
+
       <div v-if="!cover" class="flex items-center gap-2 text-sm">
         <label class="flex items-center gap-2"
           ><input v-model="hideUsed" type="checkbox" />Скрыть вставленные</label
@@ -311,6 +347,7 @@ onBeforeUnmount(() => {
         >
       </div>
     </div>
+
     <div class="space-y-3" :class="{ 'px-5 pb-5': !inline }">
       <UploadPhotos
         v-show="showUpload"
@@ -318,8 +355,10 @@ onBeforeUnmount(() => {
         :inert="loading || adding"
         @uploaded="uploaded"
       />
+
       <p v-if="error" role="alert" class="error">{{ error }}</p>
       <p v-else-if="!busy && !visible.length && !more" class="muted">Нет подходящих фотографий.</p>
+
       <div ref="grid" class="grid grid-cols-[repeat(auto-fill,minmax(min(156px,100%),1fr))] gap-1">
         <div
           v-for="(photo, index) in visible"
@@ -346,12 +385,14 @@ onBeforeUnmount(() => {
               class="pointer-events-none aspect-4/3 select-none"
             />
           </button>
+
           <span
             v-if="insertedPhotos.has(photo.id)"
             class="pointer-events-none absolute top-0 left-0 grid size-8 place-items-center bg-black/70 text-white"
           >
             <EditorIcon name="Check" /><span class="sr-only">В тексте</span>
           </span>
+
           <button
             v-if="inline"
             class="absolute top-0 right-0 grid size-8 place-items-center bg-black/70 text-white opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
@@ -363,6 +404,7 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </div>
+
       <p v-if="busy && !uploading" class="muted" role="status">Загрузка…</p>
       <button v-else-if="more" ref="sentinel" class="secondary" @click="load()">
         Показать ещё
