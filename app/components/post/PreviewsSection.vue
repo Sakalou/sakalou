@@ -10,13 +10,13 @@ defineProps<{ category: Category; posts: PostPreview[]; first?: boolean }>();
       </NuxtLink>
     </PageTitle>
 
-    <div class="-mx-4">
-      <ul class="flex overflow-x-auto pl-4">
+    <div class="-mx-4 md:-mx-6">
+      <ul class="flex overflow-x-auto pl-4 md:pr-2 md:pl-6">
         <li v-for="(post, index) in posts" :key="post.slug" class="w-85 shrink-0 pr-4 lg:w-1/3">
           <PostCard
-            sizes="(min-width: 1056px) 331px, (min-width: 1024px) calc((100vw - 64px) / 3), 324px"
+            sizes="(min-width: 1072px) 331px, (min-width: 1024px) calc((100vw - 80px) / 3), 324px"
             :post
-            :priority="first && index === 0"
+            :priority="first && !index"
             :eager="first && index < 3"
           />
         </li>

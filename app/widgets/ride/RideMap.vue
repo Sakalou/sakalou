@@ -30,7 +30,8 @@ const clamp = (width: number) => Math.max(256, Math.min(width, viewport.value - 
 
 const wide = computed(() => !props.previewIds && viewport.value >= 1024);
 const docked = computed(() => props.hasTrack && wide.value && enabled.value);
-const width = computed(() => clamp(preferred.value ?? viewport.value - 1024));
+// Статья до 1024 px и два боковых поля по 24 px.
+const width = computed(() => clamp(preferred.value ?? viewport.value - 1072));
 
 function measure() {
   viewport.value = document.documentElement.clientWidth;
@@ -216,7 +217,7 @@ defineExpose({ locate });
         :aria-valuemax="viewport - 768"
         aria-valuemin="256"
         tabindex="0"
-        class="absolute inset-y-0 right-full z-10 flex w-4 cursor-col-resize touch-none items-center justify-center hover:bg-sky-600/25 focus-visible:bg-sky-600/25"
+        class="absolute inset-y-0 right-full z-10 flex w-4 cursor-col-resize touch-none items-center justify-center hover:bg-neutral-500/10 focus-visible:bg-neutral-500/10 active:bg-neutral-500/10 dark:hover:bg-white/10 dark:focus-visible:bg-white/10 dark:active:bg-white/10"
         @pointerdown.prevent="start"
         @pointermove="drag"
         @lostpointercapture="stop"

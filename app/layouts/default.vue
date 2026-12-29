@@ -36,7 +36,7 @@ if (!import.meta.dev && useRequestURL().hostname === 'sakalou.by') {
 
 <template>
   <div
-    class="mx-auto flex min-w-0 grow flex-col items-center gap-y-12 px-4"
+    class="mx-auto flex min-w-0 grow flex-col items-center gap-y-12 px-4 md:px-6"
     :style="{
       width: sidebar ? 'calc(100% - ' + sidebar + 'px)' : '100%',
       marginRight: sidebar ? sidebar + 'px' : undefined
