@@ -1,5 +1,8 @@
 <script setup lang="ts">
 const sidebar = ref(0);
+const isAdmin = useAdminSession();
+
+provide('admin-session', isAdmin);
 
 provide('ride-sidebar', sidebar);
 
@@ -42,7 +45,7 @@ if (!import.meta.dev && useRequestURL().hostname === 'sakalou.by') {
       marginRight: sidebar ? sidebar + 'px' : undefined
     }"
   >
-    <AppHeader />
+    <AppHeader :is-admin />
 
     <main class="flex w-full max-w-5xl grow flex-col gap-y-8">
       <slot />

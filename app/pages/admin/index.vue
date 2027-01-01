@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Photo } from '~/entities/photo';
+import EditorIcon from '~/features/editor/EditorIcon.vue';
 
 definePageMeta({ layout: 'admin' });
 
@@ -41,7 +41,9 @@ function filter(key: string, fallback: string, allowed?: readonly string[]) {
 }
 
 const tab = filter('status', 'all', Object.keys(tabs));
-const category = filter('category', 'all', CATEGORIES);
+const category = computed(() =>
+  isCategory(route.query.category) ? route.query.category : 'rides'
+);
 const sorts = ['updated', 'newest', 'oldest'];
 const sort = filter('sort', 'updated', sorts);
 const preferencesKey = 'sakalou:admin-posts';
@@ -50,8 +52,8 @@ onMounted(async () => {
   try {
     const saved = JSON.parse(localStorage.getItem(preferencesKey) ?? '{}');
     const params = { ...route.query };
-    if (params.category === undefined && isCategory(saved?.category))
-      params.category = saved.category;
+    if (params.category === undefined)
+      params.category = isCategory(saved?.category) ? saved.category : 'rides';
     if (params.sort === undefined && sorts.includes(saved?.sort) && saved.sort !== 'updated')
       params.sort = saved.sort;
     await router.replace({ query: params, hash: route.hash });
@@ -75,8 +77,8 @@ const matches = computed(() => {
   const search = query.value.trim().toLowerCase();
   return (posts.value ?? []).filter(
     (p) =>
-      (category.value === 'all' || p.category === category.value) &&
-      p.title.toLowerCase().includes(search)
+      p.category === category.value &&
+      (p.title.toLowerCase().includes(search) || p.slug.toLowerCase().includes(search))
   );
 });
 
@@ -104,74 +106,65 @@ const rows = computed(() =>
     })
 );
 
-const deleting = ref<number>();
-const failure = ref('');
-const notice = ref('');
+type Entry = (typeof rows.value)[number];
 
-async function removeDraft(post: (typeof rows.value)[number]) {
-  if (deleting.value || post.status !== 'draft' || !post.editorRevision) return;
-  if (
-    !window.confirm(`Удалить черновик «${post.title}» навсегда? Фотографии останутся в медиатеке.`)
-  )
-    return;
-  deleting.value = post.id;
-  failure.value = notice.value = '';
-  try {
-    const deleted = await $fetch(`/api/admin/posts/${post.id}`, {
-      method: 'DELETE',
-      retry: 0,
-      headers: { 'X-Editor': 'sakalou', 'X-Editor-Revision': post.editorRevision }
-    });
-    if (deleted?.id !== post.id) throw Error();
-    posts.value = posts.value?.filter((p) => p.id !== post.id);
-    notice.value = `Черновик «${post.title}» удалён.`;
-  } catch (e) {
-    if ((e as { statusCode?: number }).statusCode === 409) {
-      failure.value =
-        'Черновик изменён, опубликован или уже удалён. Проверьте актуальную версию в списке.';
-      await refresh();
-    } else failure.value = 'Не удалось подтвердить удаление. Обновите страницу и проверьте список.';
-  } finally {
-    deleting.value = undefined;
-  }
+function badge(post: Entry) {
+  if (post.status === 'draft') return { icon: 'PencilSquare', label: 'Черновик' } as const;
+  if (post.status === 'unpublished')
+    return { icon: 'ArchiveBox', label: 'Снято с публикации' } as const;
+  if (post.hasDraft)
+    return { icon: 'FloppyDisk', label: 'Есть неопубликованные изменения' } as const;
 }
+
+const cards = computed(() => rows.value.map((post) => ({ ...post, badge: badge(post) })));
 </script>
 
 <template>
   <div>
-    <div class="mb-7 flex flex-wrap items-center justify-between gap-4">
-      <h1 class="font-raleway text-3xl font-bold md:text-4xl">Публикации</h1>
-      <NuxtLink class="action" to="/admin/new"
-        ><span aria-hidden="true">＋</span> Новая запись</NuxtLink
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
+      <h1 class="sr-only">Публикации</h1>
+      <nav
+        aria-label="Раздел публикаций"
+        class="flex gap-5 font-raleway text-2xl font-bold md:gap-8 md:text-4xl"
       >
+        <NuxtLink
+          v-for="key in CATEGORIES"
+          :key="key"
+          :to="{ path: '/admin', query: { ...route.query, category: key } }"
+          :aria-current="category === key ? 'page' : undefined"
+          :class="category === key ? '' : 'text-(--muted) underline-offset-4 hover:underline'"
+        >
+          {{ CATEGORY_NAMES[key] }}
+        </NuxtLink>
+      </nav>
+
+      <NuxtLink class="action" :to="{ path: '/admin/new', query: { category } }">
+        <EditorIcon name="Plus" /> Новая запись
+      </NuxtLink>
     </div>
 
-    <div class="mb-4 flex flex-wrap items-end gap-3">
-      <label class="field min-w-0 grow"
-        >Поиск по названию<input v-model="query" type="search"
-      /></label>
+    <div class="mb-4 flex flex-wrap items-center gap-3">
+      <label class="field min-w-0 grow basis-60">
+        <input
+          v-model="query"
+          type="search"
+          aria-label="Поиск по названию или адресу"
+          placeholder="Поиск по названию или адресу"
+        />
+      </label>
 
-      <label class="field"
-        >Раздел<select v-model="category">
-          <option value="all">Все разделы</option>
-          <option v-for="(label, key) in CATEGORY_NAMES" :key="key" :value="key">
-            {{ label }}
-          </option>
-        </select></label
-      >
-
-      <label class="field"
-        >Сортировка<select v-model="sort">
+      <label class="field">
+        <select v-model="sort" aria-label="Сортировка">
           <option value="updated">Недавно изменённые</option>
           <option value="newest">Сначала новые по дате</option>
           <option value="oldest">Сначала старые по дате</option>
-        </select></label
-      >
+        </select>
+      </label>
 
       <NuxtLink
-        v-if="query || category !== 'all' || tab !== 'all' || sort !== 'updated'"
+        v-if="query || tab !== 'all' || sort !== 'updated'"
         class="secondary"
-        to="/admin"
+        :to="{ path: '/admin', query: { category } }"
         replace
         >Сбросить</NuxtLink
       >
@@ -194,75 +187,31 @@ async function removeDraft(post: (typeof rows.value)[number]) {
       </button>
     </div>
 
-    <p v-if="notice" role="status" class="mb-4">{{ notice }}</p>
-    <p v-if="failure" role="alert" class="error mb-4">{{ failure }}</p>
     <div v-if="error" class="error" role="alert">
       Не удалось загрузить записи. <button class="secondary" @click="refresh()">Повторить</button>
     </div>
     <p v-else-if="status !== 'success'" role="status">Загрузка…</p>
-    <div v-else class="panel divide-y divide-(--line)">
-      <p v-if="!rows.length" class="muted p-8">Нет подходящих записей</p>
+    <p v-else-if="!cards.length" class="muted py-8">Нет подходящих записей</p>
 
-      <div
-        v-for="p in rows"
-        :key="p.id"
-        class="flex flex-wrap items-center gap-2 px-4 py-4 hover:bg-neutral-50 sm:px-6 dark:hover:bg-neutral-700"
+    <PostGrid v-else v-slot="{ post, index }" :posts="cards" wide>
+      <PostCard
+        :post
+        :edit-id="post.id"
+        :published="post.status === 'published'"
+        sizes="(min-width: 1440px) 336px, (min-width: 1280px) calc((100vw - 96px) / 4), (min-width: 1024px) calc((100vw - 80px) / 3), (min-width: 768px) calc((100vw - 64px) / 2), (min-width: 640px) calc((100vw - 48px) / 2), calc(100vw - 32px)"
+        :priority="!index"
+        :eager="index < 4"
       >
-        <NuxtLink
-          :to="{ path: '/admin/new', query: { draft: p.id } }"
-          class="flex min-w-0 grow basis-60 items-center gap-3 sm:gap-6"
+        <span
+          v-if="post.badge"
+          role="img"
+          :aria-label="post.badge.label"
+          :title="post.badge.label"
+          class="absolute top-0 left-0 grid size-8 place-items-center bg-black/70 text-white"
         >
-          <Photo
-            v-if="p.coverPhoto"
-            :photo="p.coverPhoto"
-            sizes="96px"
-            fit="cover"
-            alt=""
-            class="aspect-4/3 w-16 shrink-0 overflow-hidden rounded-lg sm:w-24"
-          />
-          <span
-            v-else
-            aria-hidden="true"
-            class="grid aspect-4/3 w-16 shrink-0 place-items-center rounded-lg bg-neutral-100 text-xl text-neutral-500 sm:w-24 dark:bg-neutral-800"
-            >✎</span
-          >
-
-          <div class="min-w-0 grow">
-            <div class="font-medium wrap-anywhere sm:text-lg">{{ p.title }}</div>
-
-            <div class="muted mt-1">
-              {{ CATEGORY_NAMES[p.category] }} · {{ formatDate(p.date)
-              }}<span v-if="sort === 'updated'"> · Изменено {{ formatDate(p.updatedAt) }}</span>
-            </div>
-
-            <span v-if="p.status === 'draft'" class="text-sm text-amber-900 dark:text-amber-300"
-              >Черновик</span
-            >
-            <span v-else class="text-sm text-(--accent)"
-              >{{ tabs[p.status]
-              }}<span v-if="p.hasDraft"> · Есть неопубликованные изменения</span></span
-            >
-          </div>
-        </NuxtLink>
-
-        <NuxtLink
-          v-if="p.status === 'published'"
-          :to="'/' + p.category + '/' + p.slug"
-          target="_blank"
-          class="ml-auto text-sm text-(--accent)"
-          >Открыть на сайте ↗</NuxtLink
-        >
-
-        <button
-          v-if="p.status === 'draft'"
-          class="ml-auto p-2 text-sm text-(--error) hover:underline"
-          :aria-label="'Удалить черновик «' + p.title + '»'"
-          :disabled="!!deleting"
-          @click="removeDraft(p)"
-        >
-          {{ deleting === p.id ? 'Удаление…' : 'Удалить' }}
-        </button>
-      </div>
-    </div>
+          <EditorIcon :name="post.badge.icon" />
+        </span>
+      </PostCard>
+    </PostGrid>
   </div>
 </template>

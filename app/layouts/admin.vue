@@ -3,7 +3,7 @@ useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Ред
 </script>
 
 <template>
-  <div class="studio mx-auto flex w-full max-w-[1350px] grow flex-col gap-y-12 px-5 md:px-10">
+  <div class="studio mx-auto flex w-full max-w-[1440px] grow flex-col gap-y-12 px-4 md:px-6">
     <SiteMasthead admin>
       <nav
         aria-label="Редакция"

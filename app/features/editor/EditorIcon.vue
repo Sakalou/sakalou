@@ -21,6 +21,9 @@ defineProps<{
     | 'Plus'
     | 'MagnifyingGlass'
     | 'Check'
+    | 'PencilSquare'
+    | 'FloppyDisk'
+    | 'ArchiveBox'
     | 'Eye'
     | 'EllipsisHorizontal'
     | 'ArrowLeft';

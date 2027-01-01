@@ -36,7 +36,7 @@ const importing = ref(false);
 const dateEdited = ref(false);
 
 const form = reactive<ArticleForm>({
-  category: 'blog',
+  category: isCategory(route.query.category) ? route.query.category : 'blog',
   slug: '',
   title: '',
   description: '',
@@ -187,6 +187,48 @@ const { dirty, saving, conflict, problem, savedAt, flush, published } = useAutos
   hasDraft,
   importing
 );
+
+async function removeDraft() {
+  closeMenu();
+  const { id, editorRevision } = form;
+  if (
+    !id ||
+    !editorRevision ||
+    locked.value ||
+    busy.value ||
+    dirty.value ||
+    importing.value ||
+    saving.value ||
+    conflict.value
+  )
+    return;
+  if (
+    !window.confirm(
+      `Удалить черновик «${form.title || 'Без названия'}» навсегда? Фотографии останутся в медиатеке.`
+    )
+  )
+    return;
+
+  busy.value = true;
+  try {
+    const deleted = await $fetch(`/api/admin/posts/${id}`, {
+      method: 'DELETE',
+      retry: 0,
+      headers: { 'X-Editor': 'sakalou', 'X-Editor-Revision': editorRevision }
+    });
+    if (deleted?.id !== id) throw Error();
+  } catch (e) {
+    error.value =
+      (e as { statusCode?: number }).statusCode === 409
+        ? 'Черновик изменён, опубликован или уже удалён. Обновите страницу.'
+        : 'Не удалось подтвердить удаление. Проверьте список публикаций.';
+    return;
+  } finally {
+    busy.value = false;
+  }
+
+  await router.replace(listPath.value);
+}
 
 const saveLabel = computed(() => {
   if (!ready.value) return '';
@@ -562,7 +604,7 @@ async function publishArticle() {
         </button>
 
         <details
-          v-if="ready && locked"
+          v-if="ready && form.id"
           ref="menu"
           class="relative"
           @keydown.esc.prevent="closeMenu()"
@@ -589,7 +631,15 @@ async function publishArticle() {
             >
 
             <button
-              v-if="hasDraft"
+              v-if="!locked"
+              class="text-left text-(--error)"
+              :disabled="busy || importing || dirty || saving || conflict"
+              @click="removeDraft"
+            >
+              Удалить черновик
+            </button>
+            <button
+              v-else-if="hasDraft"
               class="text-left"
               :disabled="busy || importing || dirty || saving || conflict"
               @click="change('discard')"
@@ -614,7 +664,7 @@ async function publishArticle() {
               Снять с публикации
             </button>
             <button
-              v-else
+              v-else-if="status === 'unpublished'"
               class="text-left"
               :disabled="busy || importing || dirty || saving || conflict"
               @click="change('republish')"

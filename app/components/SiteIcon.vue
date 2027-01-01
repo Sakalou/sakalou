@@ -8,6 +8,7 @@ defineProps<{
     | 'arrows-pointing-out'
     | 'x-mark'
     | 'arrow-down-tray'
+    | 'pencil'
     | 'arrow-up-right'
     | 'map-side'
     | 'map-top'

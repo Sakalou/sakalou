@@ -92,4 +92,13 @@ SOFTWARE.
   <symbol id="ArrowLeft" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
     <path d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
   </symbol>
+  <symbol id="PencilSquare" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M16.862 4.487 18.55 2.8a1.875 1.875 0 1 1 2.652 2.652L10.58 16.073a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.684a4.5 4.5 0 0 1 1.13-1.897l8.932-8.932Zm0 0L19.5 7.125M18 14.25v4.875A1.875 1.875 0 0 1 16.125 21H4.875A1.875 1.875 0 0 1 3 19.125V7.875C3 6.839 3.84 6 4.875 6H9.75" />
+  </symbol>
+  <symbol id="ArchiveBox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m20.25 7.5-.625 10.632A2.25 2.25 0 0 1 17.378 20.25H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5m6 4.5h4.5M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" />
+  </symbol>
+  <symbol id="FloppyDisk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5.25 3h10.5L21 8.25v10.5A2.25 2.25 0 0 1 18.75 21H5.25A2.25 2.25 0 0 1 3 18.75V5.25A2.25 2.25 0 0 1 5.25 3ZM7.5 3v6h8.25V3M13 5.25v1.5M6.75 21v-7.5h10.5V21" />
+  </symbol>
 </svg>
