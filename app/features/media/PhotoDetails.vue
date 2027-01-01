@@ -199,7 +199,7 @@ async function save(type: 'trash' | 'restore' | 'edit' | 'cover') {
                     type="number"
                     min="1"
                     :max="album.count"
-                    :required="published"
+                    required
                 /></label>
 
                 <button type="button" class="secondary" :disabled="dirty" @click="save('cover')">

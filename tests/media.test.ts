@@ -112,7 +112,12 @@ test('Альбомы, приватность и защита связанных 
   const storage = createStorage(proxy.env.MEDIA);
   const image = Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', 'base64');
 
-  function upload(uploadId = crypto.randomUUID(), before?: string, albumId = batchAlbum.id) {
+  function upload(
+    uploadId = crypto.randomUUID(),
+    before?: string,
+    albumId = batchAlbum.id,
+    target = storage
+  ) {
     const meta = {
       uploadId,
       albumId,
@@ -122,13 +127,45 @@ test('Альбомы, приватность и защита связанных 
       takenAt: null,
       thumbhash: 'AAAAAAAAAAAA'
     };
-    return uploadPhoto(db, storage, [
+    return uploadPhoto(db, target, [
       { name: 'meta', data: Buffer.from(JSON.stringify(meta)) },
       { name: 'image', data: image }
     ]);
   }
 
+  await t.test('Чужой файл того же размера по ключу R2 остаётся без изменений', async () => {
+    const other = crypto.randomUUID();
+    const key = 'photos/p_' + other + '/1.webp';
+    await storage.put(key, Buffer.alloc(image.length), 'image/webp');
+    const original = await storage.head(key);
+    await assert.rejects(upload(other), { statusCode: 409 });
+    assert.deepEqual(await storage.head(key), original);
+    assert.deepEqual(await list(batchAlbum.id), []);
+  });
+
   const token = crypto.randomUUID();
+  await t.test('После потери ответа R2 повтор завершает загрузку без дубликатов', async () => {
+    const interrupted: typeof storage = {
+      ...storage,
+      async put(...args) {
+        assert.ok(await storage.put(...args));
+        throw new Error('Потерян ответ R2');
+      }
+    };
+    const id = 'p_' + token;
+    const key = 'photos/' + id + '/1.webp';
+    await assert.rejects(upload(token, undefined, batchAlbum.id, interrupted), /Потерян ответ R2/);
+    assert.ok(await storage.head(key));
+    assert.equal(
+      await binding.prepare('SELECT id FROM photos WHERE id = ?').bind(id).first(),
+      null
+    );
+    assert.equal((await upload(token)).id, id);
+    assert.equal((await upload(token)).id, id);
+    assert.deepEqual(await list(batchAlbum.id), [id]);
+    assert.ok(await storage.head(key));
+  });
+
   const a = await upload(token);
   assert.equal(a.alt, '');
   assert.equal('lat' in a, false);

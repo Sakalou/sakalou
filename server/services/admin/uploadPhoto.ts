@@ -1,9 +1,10 @@
+import { eq } from 'drizzle-orm';
 import { createError } from 'h3';
 import { z } from 'zod';
 
 import type { Storage } from '../../storage';
 import type { Db } from '../../utils/db';
-import { photos, photoVariants } from '../../db/schema';
+import { albums, photos, photoVariants } from '../../db/schema';
 import { loadPhotos } from '../../db/queries/photos';
 import { attachUpload } from './media';
 
@@ -51,6 +52,28 @@ function dimensions(data: Buffer) {
   throw invalid();
 }
 
+async function matchesVariant(storage: Storage, key: string, data: Buffer) {
+  const file = await storage.get(key);
+  if (!file) return false;
+
+  if (file.contentType !== 'image/webp' || file.size !== data.length) {
+    await file.body.cancel();
+    return false;
+  }
+
+  const reader = file.body.getReader();
+  let offset = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return offset === data.length;
+    if (!data.subarray(offset, offset + value.length).equals(value)) {
+      await reader.cancel();
+      return false;
+    }
+    offset += value.length;
+  }
+}
+
 export async function uploadPhoto(
   db: Db,
   storage: Storage,
@@ -72,10 +95,29 @@ export async function uploadPhoto(
   const { alt, thumbhash, takenAt, location, visible } = parsed.data;
   const { albumId, uploadId, before } = parsed.data;
   const id = 'p_' + (uploadId ?? crypto.randomUUID());
-  if (uploadId) {
-    const existing = (await loadPhotos(db, new Set([id])))[id];
-    if (existing) return existing;
+
+  const findPhoto = () =>
+    db.select({ deletedAt: photos.deletedAt }).from(photos).where(eq(photos.id, id));
+
+  async function committedPhoto(row?: { deletedAt: Date | null }) {
+    if (row?.deletedAt) throw createError({ statusCode: 409, message: 'Фото в корзине.' });
+    const photo = (await loadPhotos(db, new Set([id])))[id];
+    if (!photo) throw invalid();
+    return photo;
   }
+
+  if (albumId) {
+    const [[existing], [album]] = await db.batch([
+      findPhoto(),
+      db.select({ id: albums.id }).from(albums).where(eq(albums.id, albumId))
+    ]);
+    if (existing) return committedPhoto(existing);
+    if (!album) throw invalid('Альбом недоступен.');
+  } else if (uploadId) {
+    const [existing] = await findPhoto();
+    if (existing) return committedPhoto(existing);
+  }
+
   const variants = parts
     .filter((p) => p.name === 'image')
     .map(({ data }) => {
@@ -106,13 +148,16 @@ export async function uploadPhoto(
     )
   )
     throw invalid('Не совпадают размеры подготовленных вариантов.');
-  const uploaded: string[] = [];
+
+  // При потере ответа R2 повтор может встретить уже записанные варианты.
+  // Их может использовать параллельный запрос, поэтому при сбое не удаляем их.
+  for (const { data, row } of variants) {
+    if (await storage.put(row.storageKey, data, 'image/webp')) continue;
+    if (!uploadId || !(await matchesVariant(storage, row.storageKey, data)))
+      throw createError({ statusCode: 409, message: 'Повтор ключа R2' });
+  }
+
   try {
-    for (const { data, row } of variants) {
-      if (!(await storage.put(row.storageKey, data, 'image/webp')))
-        throw createError({ statusCode: 409, message: 'Повтор ключа R2' });
-      uploaded.push(row.storageKey);
-    }
     await db.batch([
       db.insert(photos).values({
         id,
@@ -129,14 +174,11 @@ export async function uploadPhoto(
       ...(albumId ? attachUpload(db, albumId, id, before) : [])
     ]);
   } catch (err) {
-    // Ответ D1 мог потеряться после успешной записи. Не удаляем файлы в таком случае.
-    const committed = (await loadPhotos(db, new Set([id])))[id];
-    if (committed) return committed;
-    await Promise.allSettled(uploaded.map((key) => storage.delete(key)));
+    // Ответ D1 мог потеряться после успешной записи.
+    const [committed] = await findPhoto();
+    if (committed) return committedPhoto(committed);
     if (String((err as Error).cause).includes('FOREIGN KEY')) throw invalid('Альбом недоступен.');
     throw err;
   }
-  const photo = (await loadPhotos(db, new Set([id])))[id];
-  if (!photo) throw invalid();
-  return photo;
+  return committedPhoto();
 }
