@@ -11,13 +11,6 @@ onBeforeRouteLeave((_to, from) => {
   listPath.value = from.fullPath;
 });
 
-const {
-  data: posts,
-  error,
-  status,
-  refresh
-} = await useFetch('/api/admin/posts', { server: false });
-
 const tabs = {
   all: 'Все',
   draft: 'Черновики',
@@ -34,7 +27,7 @@ function filter(key: string, fallback: string, allowed?: readonly string[]) {
     },
     set(value: string) {
       void router.replace({
-        query: { ...route.query, [key]: value === fallback ? undefined : value }
+        query: { ...route.query, page: undefined, [key]: value === fallback ? undefined : value }
       });
     }
   });
@@ -71,40 +64,39 @@ watch([category, sort], ([category, sort]) => {
   }
 });
 
-const query = filter('q', '');
+const search = filter('q', '');
+const query = ref(search.value);
+const page = computed(() => parsePage(route.query.page) ?? 1);
 
-const matches = computed(() => {
-  const search = query.value.trim().toLowerCase();
-  return (posts.value ?? []).filter(
-    (p) =>
-      p.category === category.value &&
-      (p.title.toLowerCase().includes(search) || p.slug.toLowerCase().includes(search))
-  );
+watch(search, (value) => {
+  query.value = value;
+});
+watch(query, (value, _, onCleanup) => {
+  if (value === search.value) return;
+  const timer = setTimeout(() => {
+    search.value = value;
+  }, 300);
+  onCleanup(() => clearTimeout(timer));
 });
 
-function hasChanges(p: { status: string; hasDraft: boolean }) {
-  return p.hasDraft && p.status !== 'draft';
-}
-
-const counts = computed(() => {
-  const all = matches.value.length;
-  const draft = matches.value.filter((p) => p.status === 'draft').length;
-  const unpublished = matches.value.filter((p) => p.status === 'unpublished').length;
-  const changed = matches.value.filter(hasChanges).length;
-  return { all, draft, unpublished, changed, published: all - draft - unpublished };
+const { data, error, status, refresh } = await useFetch('/api/admin/posts', {
+  server: false,
+  key: 'admin-posts',
+  query: { category, page, q: search, sort, status: tab }
 });
 
-const rows = computed(() =>
-  matches.value
-    .filter(
-      (p) =>
-        tab.value === 'all' || p.status === tab.value || (tab.value === 'changed' && hasChanges(p))
-    )
-    .sort((a, b) => {
-      if (sort.value === 'updated') return b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id;
-      return (a.date.localeCompare(b.date) || a.id - b.id) * (sort.value === 'oldest' ? 1 : -1);
-    })
+watch(
+  data,
+  (result) => {
+    if (!result || result.pagination.page !== page.value || route.path !== '/admin') return;
+    const last = result.pagination.totalPages;
+    if (page.value > last)
+      void router.replace({ query: { ...route.query, page: last > 1 ? last : undefined } });
+  },
+  { immediate: true }
 );
+
+const rows = computed(() => data.value?.items ?? []);
 
 type Entry = (typeof rows.value)[number];
 
@@ -120,7 +112,7 @@ const cards = computed(() => rows.value.map((post) => ({ ...post, badge: badge(p
 </script>
 
 <template>
-  <div>
+  <div :aria-busy="status === 'pending'">
     <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
       <h1 class="sr-only">Публикации</h1>
       <nav
@@ -130,7 +122,7 @@ const cards = computed(() => rows.value.map((post) => ({ ...post, badge: badge(p
         <NuxtLink
           v-for="key in CATEGORIES"
           :key="key"
-          :to="{ path: '/admin', query: { ...route.query, category: key } }"
+          :to="{ path: '/admin', query: { ...route.query, category: key, page: undefined } }"
           :aria-current="category === key ? 'page' : undefined"
           :class="category === key ? '' : 'text-(--muted) underline-offset-4 hover:underline'"
         >
@@ -148,6 +140,7 @@ const cards = computed(() => rows.value.map((post) => ({ ...post, badge: badge(p
         <input
           v-model="query"
           type="search"
+          maxlength="250"
           aria-label="Поиск по названию или адресу"
           placeholder="Поиск по названию или адресу"
         />
@@ -162,7 +155,7 @@ const cards = computed(() => rows.value.map((post) => ({ ...post, badge: badge(p
       </label>
 
       <NuxtLink
-        v-if="query || tab !== 'all' || sort !== 'updated'"
+        v-if="search || tab !== 'all' || sort !== 'updated'"
         class="secondary"
         :to="{ path: '/admin', query: { category } }"
         replace
@@ -183,17 +176,24 @@ const cards = computed(() => rows.value.map((post) => ({ ...post, badge: badge(p
         :aria-pressed="tab === key"
         @click="tab = key"
       >
-        {{ label }} <span v-if="posts" class="ml-1 text-xs">{{ counts[key] }}</span>
+        {{ label }} <span v-if="data" class="ml-1 text-xs">{{ data.counts[key] }}</span>
       </button>
     </div>
 
     <div v-if="error" class="error" role="alert">
       Не удалось загрузить записи. <button class="secondary" @click="refresh()">Повторить</button>
     </div>
-    <p v-else-if="status !== 'success'" role="status">Загрузка…</p>
+    <p v-else-if="!data" role="status">Загрузка…</p>
     <p v-else-if="!cards.length" class="muted py-8">Нет подходящих записей</p>
 
-    <PostGrid v-else v-slot="{ post, index }" :posts="cards" wide>
+    <PostGrid
+      v-else
+      v-slot="{ post, index }"
+      :posts="cards"
+      :page="data.pagination.page"
+      :total-pages="data.pagination.totalPages"
+      wide
+    >
       <PostCard
         :post
         :edit-id="post.id"

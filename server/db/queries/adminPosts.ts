@@ -1,5 +1,7 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ne, sql } from 'drizzle-orm';
 
+import { ADMIN_PAGE_SIZE, pagination } from '../../../shared/utils/pagination';
+import { matchingPostIds } from '../../utils/postSearch';
 import type { Db } from '../../utils/db';
 import { posts, tracks, versionTracks, postVersions as v } from '../schema';
 import { loadPhotos } from './photos';
@@ -16,32 +18,81 @@ const workingVersion = and(
   )
 );
 
-export async function listAdminPosts(db: Db) {
-  const rows = await db
-    .select({
-      id: posts.id,
-      title: v.title,
-      category: posts.category,
-      slug: posts.slug,
-      date: v.date,
-      updatedAt: posts.updatedAt,
-      status: posts.status,
-      slot: v.slot,
-      editorRevision: posts.editorRevision,
-      coverPhotoId: v.coverPhotoId
-    })
-    .from(posts)
-    .innerJoin(v, workingVersion);
+interface ListOptions {
+  category: Category;
+  page: number;
+  q: string;
+  sort: 'updated' | 'newest' | 'oldest';
+  status: 'all' | 'changed' | 'published' | 'unpublished' | 'draft';
+}
+
+export async function listAdminPosts(db: Db, { category, page, q, sort, status }: ListOptions) {
+  const section = eq(posts.category, category);
+  let matches = section;
+  if (q) {
+    // SQLite lower() не приводит кириллицу к нижнему регистру, а D1 ограничивает длину GLOB.
+    const candidates = await db
+      .select({ id: posts.id, title: v.title, slug: posts.slug })
+      .from(posts)
+      .innerJoin(v, workingVersion)
+      .where(section);
+    const ids = matchingPostIds(candidates, q);
+    matches = sql`${section} and ${posts.id} in (select value from json_each(${JSON.stringify(ids)}))`;
+  }
+
+  const selected =
+    status === 'all'
+      ? undefined
+      : status === 'changed'
+        ? and(eq(v.slot, 'draft'), ne(posts.status, 'draft'))
+        : eq(posts.status, status);
+  const order = sort === 'oldest' ? asc : desc;
+
+  const [rows, groups] = await db.batch([
+    db
+      .select({
+        id: posts.id,
+        title: v.title,
+        category: posts.category,
+        slug: posts.slug,
+        date: v.date,
+        status: posts.status,
+        slot: v.slot,
+        coverPhotoId: v.coverPhotoId
+      })
+      .from(posts)
+      .innerJoin(v, workingVersion)
+      .where(and(matches, selected))
+      .orderBy(order(sort === 'updated' ? posts.updatedAt : v.date), order(posts.id))
+      .limit(ADMIN_PAGE_SIZE)
+      .offset((page - 1) * ADMIN_PAGE_SIZE),
+    db
+      .select({ status: posts.status, slot: v.slot, total: count() })
+      .from(posts)
+      .innerJoin(v, workingVersion)
+      .where(matches)
+      .groupBy(posts.status, v.slot)
+  ]);
+
+  const counts = { all: 0, draft: 0, published: 0, unpublished: 0, changed: 0 };
+  for (const group of groups) {
+    counts.all += group.total;
+    counts[group.status] += group.total;
+    if (group.slot === 'draft' && group.status !== 'draft') counts.changed += group.total;
+  }
+
   const covers = await loadPhotos(
     db,
     new Set(rows.flatMap((r) => (r.coverPhotoId ? [r.coverPhotoId] : [])))
   );
-  return rows.map(({ coverPhotoId, slot, ...post }) => ({
+  const items = rows.map(({ coverPhotoId, slot, ...post }) => ({
     ...post,
     title: post.title || 'Без названия',
     hasDraft: slot === 'draft',
     coverPhoto: coverPhotoId ? covers[coverPhotoId] : undefined
   }));
+
+  return { items, counts, pagination: pagination(page, ADMIN_PAGE_SIZE, counts[status]) };
 }
 
 export async function getEditorArticle(db: Db, id: number) {

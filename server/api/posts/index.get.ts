@@ -1,10 +1,21 @@
-import { listPublishedPosts } from '~~/server/db/queries/posts';
+import { listPublishedPosts, publishedPage } from '~~/server/db/queries/posts';
 
 export default defineEventHandler((event) => {
-  const { category, limit } = getQuery(event);
+  const { category, limit, page } = getQuery(event);
 
   if (category !== undefined && !isCategory(category)) {
     throw createError({ statusCode: 400, message: 'Неизвестная категория' });
+  }
+
+  if (page !== undefined) {
+    const number = parsePage(page);
+    if (!category || !number || limit !== undefined)
+      throw createError({
+        statusCode: 400,
+        message: 'Для пагинации укажите раздел и номер страницы без limit'
+      });
+
+    return publishedPage(getDb(event), category, number);
   }
 
   const max = limit === undefined ? undefined : Number(limit);

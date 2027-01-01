@@ -9,6 +9,7 @@ defineProps<{
     | 'x-mark'
     | 'arrow-down-tray'
     | 'pencil'
+    | 'arrow-left'
     | 'arrow-up-right'
     | 'map-side'
     | 'map-top'

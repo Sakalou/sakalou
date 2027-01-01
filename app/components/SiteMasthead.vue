@@ -1,5 +1,11 @@
 <script setup lang="ts">
-defineProps<{ admin?: boolean }>();
+const props = defineProps<{ admin?: boolean }>();
+const route = useRoute();
+
+function onLogoClick() {
+  // При смене только query Nuxt по умолчанию сохраняет позицию прокрутки.
+  if (props.admin && route.path === '/admin') window.scrollTo({ top: 0, behavior: 'instant' });
+}
 </script>
 
 <template>
@@ -8,6 +14,7 @@ defineProps<{ admin?: boolean }>();
       :to="admin ? '/admin' : '/'"
       :aria-label="admin ? 'Сакалоў — Редакция' : undefined"
       class="flex items-center gap-2 font-raleway"
+      @click.left.exact="onLogoClick"
     >
       <SiteIcon name="hat" class="h-8 w-12" />
       <span class="text-xl font-medium">Сакалоў</span>

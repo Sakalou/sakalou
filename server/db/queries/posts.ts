@@ -1,7 +1,8 @@
 import { totals } from '../../../shared/admin/tracks';
 import { loadPhotos } from './photos';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq } from 'drizzle-orm';
 
+import { PUBLIC_PAGE_SIZE, pagination } from '../../../shared/utils/pagination';
 import type { DocNode } from '../../../shared/content/doc';
 import type { Db } from '../../utils/db';
 import { posts, tracks, versionTracks as vt, postVersions as v } from '../schema';
@@ -16,19 +17,47 @@ const previewColumns = {
   coverPhotoId: v.coverPhotoId
 };
 
-/** Опубликованные посты, новые сверху. */
+const current = and(eq(v.postId, posts.id), eq(v.slot, 'current'));
+
+function published(category?: Category) {
+  return and(eq(posts.status, 'published'), category ? eq(posts.category, category) : undefined);
+}
+
+function publishedCards(db: Db, category?: Category) {
+  return db
+    .select(previewColumns)
+    .from(posts)
+    .innerJoin(v, current)
+    .where(published(category))
+    .orderBy(desc(v.date), desc(posts.id));
+}
+
+export async function publishedPage(db: Db, category: Category, page: number) {
+  const [rows, totals] = await db.batch([
+    publishedCards(db, category)
+      .limit(PUBLIC_PAGE_SIZE)
+      .offset((page - 1) * PUBLIC_PAGE_SIZE),
+    db.select({ total: count() }).from(posts).innerJoin(v, current).where(published(category))
+  ]);
+  if (page > 1 && !rows.length)
+    throw createError({ statusCode: 404, message: 'Страница не найдена' });
+
+  return {
+    items: await withCovers(db, rows),
+    pagination: pagination(page, PUBLIC_PAGE_SIZE, totals[0]?.total ?? 0)
+  };
+}
+
+/** Главная и выбор внутренней ссылки используют список без пагинации. */
 export async function listPublishedPosts(
   db: Db,
   { category, limit }: { category?: Category; limit?: number } = {}
 ) {
-  const query = db
-    .select(previewColumns)
-    .from(posts)
-    .innerJoin(v, and(eq(v.postId, posts.id), eq(v.slot, 'current')))
-    .where(and(eq(posts.status, 'published'), category ? eq(posts.category, category) : undefined))
-    .orderBy(desc(v.date), desc(posts.id));
+  const query = publishedCards(db, category);
+  return withCovers(db, await (limit ? query.limit(limit) : query));
+}
 
-  const rows = await (limit ? query.limit(limit) : query);
+async function withCovers(db: Db, rows: Awaited<ReturnType<typeof publishedCards>>) {
   const covers = await loadPhotos(
     db,
     new Set(rows.flatMap((row) => (row.coverPhotoId ? [row.coverPhotoId] : [])))

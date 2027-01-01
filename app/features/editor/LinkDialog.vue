@@ -32,7 +32,10 @@ const {
   immediate: false,
   server: false,
   transform: (rows) =>
-    rows.map(({ title, category, slug }) => ({ title, path: '/' + category + '/' + slug }))
+    (Array.isArray(rows) ? rows : rows.items).map(({ title, category, slug }) => ({
+      title,
+      path: '/' + category + '/' + slug
+    }))
 });
 
 const matches = computed(() =>

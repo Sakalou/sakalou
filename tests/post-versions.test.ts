@@ -1,5 +1,6 @@
 import {
   publishedTrackIds,
+  publishedPage,
   findPublishedPostBySlug,
   listPublishedPostUrls
 } from '../server/db/queries/posts';
@@ -126,9 +127,20 @@ test('Миграция, изоляция черновика и одна пред
   const retry = await saveArticle(db, newDraft);
   assert.equal(retry.id, created.id);
   assert.equal(retry.replayed, true);
-  const list = await listAdminPosts(db);
-  assert.equal(list.length, 3);
-  assert.equal(list.find((p) => p.id === created.id)?.title, 'Без названия');
+  const options = { category: 'rides', page: 1, sort: 'updated', q: '', status: 'all' } as const;
+  const list = await listAdminPosts(db, options);
+  assert.equal(list.items.length, 2);
+  assert.equal(list.items.find((p) => p.id === created.id)?.title, 'Без названия');
+  assert.equal(list.counts.draft, 1);
+  const blogList = await listAdminPosts(db, { ...options, category: 'blog', q: 'ЧЕРНОВИК' });
+  assert.deepEqual(
+    blogList.items.map((p) => p.id),
+    [2]
+  );
+  assert.equal(list.pagination.total + blogList.pagination.total, 3);
+  assert.equal((await publishedPage(db, 'rides', 1)).items.length, 1);
+  assert.equal((await publishedPage(db, 'blog', 1)).pagination.total, 0);
+
   const empty = (await getEditorArticle(db, created.id)).article;
   assert.equal(empty.title, '');
   assert.equal(empty.slug, '');

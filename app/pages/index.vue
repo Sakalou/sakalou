@@ -2,7 +2,11 @@
 const sections = await Promise.all(
   CATEGORIES.map((category) =>
     useFetch('/api/posts', { key: `previews-${category}`, query: { category, limit: 3 } }).then(
-      ({ data, error }) => ({ category, posts: data.value ?? [], error: error.value })
+      ({ data, error }) => ({
+        category,
+        posts: Array.isArray(data.value) ? data.value : [],
+        error: error.value
+      })
     )
   )
 );
