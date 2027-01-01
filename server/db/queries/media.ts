@@ -1,6 +1,7 @@
-import { and, asc, desc, eq, isNull, isNotNull, or, sql } from 'drizzle-orm';
+import { count, and, asc, desc, eq, isNull, isNotNull, or, sql } from 'drizzle-orm';
 import { createError } from 'h3';
 
+import { ADMIN_PAGE_SIZE, pagination } from '../../../shared/utils/pagination';
 import type { Db } from '../../utils/db';
 import {
   photos,
@@ -20,41 +21,68 @@ export const unusedPhoto = sql`not exists(select 1 from post_photo_usages where 
 
 export async function listMedia(
   db: Db,
-  filter: { album?: string; view?: string; q?: string; offset: number; limit?: number }
+  filter: {
+    page?: number;
+    album?: string;
+    view?: string;
+    q?: string;
+    offset: number;
+    limit?: number;
+  }
 ) {
-  const { album, view, q, offset, limit = 24 } = filter;
+  const { album, view, q, page } = filter;
+  const limit = page ? ADMIN_PAGE_SIZE : (filter.limit ?? ADMIN_PAGE_SIZE);
+  const offset = page ? (page - 1) * limit : filter.offset;
   const trash = view === 'trash';
+  const membership = and(eq(albumPhotos.photoId, photos.id), eq(albumPhotos.albumId, album || ''));
+  const conditions = and(
+    trash ? isNotNull(photos.deletedAt) : isNull(photos.deletedAt),
+    album ? isNotNull(albumPhotos.photoId) : undefined,
+    view === 'unused' ? unusedPhoto : undefined
+  );
   const items = db
-    .select({ id: photos.id, alt: photos.alt, caption: albumPhotos.caption })
+    .select({
+      id: photos.id,
+      alt: photos.alt,
+      caption: albumPhotos.caption,
+      revision: sql<number>`photos.updated_at`,
+      hasLocation: sql<boolean>`photos.lat is not null and photos.lng is not null`.mapWith(Boolean),
+      visible: photos.locationVisible
+    })
     .from(photos)
-    .leftJoin(
-      albumPhotos,
-      and(eq(albumPhotos.photoId, photos.id), eq(albumPhotos.albumId, album || ''))
-    )
-    .where(
-      and(
-        trash ? isNotNull(photos.deletedAt) : isNull(photos.deletedAt),
-        album ? isNotNull(albumPhotos.photoId) : undefined,
-        view === 'unused' ? unusedPhoto : undefined
-      )
-    )
+    .leftJoin(albumPhotos, membership)
+    .where(conditions)
     .orderBy(
       album ? asc(albumPhotos.sortOrder) : trash ? desc(photos.deletedAt) : desc(photos.createdAt),
       desc(photos.id)
     );
-  // SQLite LIKE не учитывает регистр кириллицы. Для поиска берём только ID и alt.
-  const rows = q
-    ? (await items)
-        .filter((r) => r.alt.toLowerCase().includes(q.toLowerCase()))
-        .slice(offset, offset + limit + 1)
+  // SQLite LIKE не учитывает регистр кириллицы. Фильтруем до загрузки вариантов.
+  const matches = q
+    ? (await items).filter((r) => r.alt.toLowerCase().includes(q.toLowerCase()))
+    : undefined;
+  const rows = matches
+    ? matches.slice(offset, offset + limit + 1)
     : await items.limit(limit + 1).offset(offset);
-  const ids = rows.slice(0, limit).map((r) => r.id);
-  const map = await loadPhotos(db, new Set(ids), undefined, trash);
+
+  // Галерея и панель редактора запрашивают порции по offset без подсчёта страниц.
+  let total = matches?.length;
+  if (page && total === undefined) {
+    const [result] = await db
+      .select({ total: count() })
+      .from(photos)
+      .leftJoin(albumPhotos, membership)
+      .where(conditions);
+    total = result?.total ?? 0;
+  }
+  const pageRows = rows.slice(0, limit);
+  const map = await loadPhotos(db, new Set(pageRows.map((r) => r.id)), undefined, trash);
   return {
-    items: ids.flatMap((id, i) => {
-      const photo = map[id];
-      return photo ? [{ ...photo, caption: rows[i]?.caption }] : [];
+    items: pageRows.flatMap((row) => {
+      const photo = map[row.id];
+      // Описание и GPS должны соответствовать одной ревизии для редактирования.
+      return photo ? [{ ...photo, ...row, visible: row.hasLocation && row.visible }] : [];
     }),
+    pagination: page ? pagination(page, limit, total ?? 0) : undefined,
     more: rows.length > limit
   };
 }
@@ -118,16 +146,35 @@ export async function getMediaPhoto(db: Db, id: string) {
   return { ...photo, variants, usages, memberships };
 }
 
-export function listAlbums(db: Db) {
-  return db
+export async function listAlbums(db: Db, withCovers = false) {
+  const rows = await db
     .select({
       id: albums.id,
       parentId: albums.parentId,
       title: albums.title,
       description: albums.description,
       coverPhotoId: albums.coverPhotoId,
+      createdAt: albums.createdAt,
+      previewId: withCovers
+        ? sql<
+            string | null
+          >`coalesce(albums.cover_photo_id, (select photo_id from album_photos where album_id=albums.id order by sort_order, photo_id desc limit 1))`
+        : sql<null>`null`,
+      missingAlt: withCovers
+        ? sql<number>`(select count(*) from album_photos a join photos p on p.id=a.photo_id where a.album_id=albums.id and trim(p.alt)='')`
+        : sql<null>`null`,
       count: sql<number>`(select count(*) from album_photos where album_id=albums.id)`
     })
     .from(albums)
     .orderBy(albums.title);
+
+  const covers = await loadPhotos(
+    db,
+    new Set(rows.flatMap((row) => (row.previewId ? [row.previewId] : [])))
+  );
+
+  return rows.map(({ previewId, ...album }) => ({
+    ...album,
+    cover: previewId ? covers[previewId] : undefined
+  }));
 }

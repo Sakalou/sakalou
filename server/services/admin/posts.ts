@@ -111,6 +111,13 @@ const input = z.object({
   publish: z.boolean()
 });
 
+function missingAlt() {
+  return createError({
+    statusCode: 422,
+    message: 'Заполните описания фотографий и обложки в медиатеке перед публикацией.'
+  });
+}
+
 export async function saveArticle(db: Db, data: unknown) {
   const parsed = input.safeParse(data);
   if (!parsed.success)
@@ -135,6 +142,8 @@ export async function saveArticle(db: Db, data: unknown) {
   const available = await loadPhotos(db, all);
   if (Object.keys(available).length !== all.size)
     throw createError({ statusCode: 422, message: 'Одна из фотографий недоступна' });
+  if (publish && Object.values(available).some((photo) => !photo.alt.trim())) throw missingAlt();
+
   // Только INSERT может принять идентификатор первой попытки. При повторе
   // уникальный индекс прервёт batch до любых изменений версий.
   const initialKey = !id && !publish ? creationId : undefined;
@@ -227,6 +236,8 @@ export async function saveArticle(db: Db, data: unknown) {
         .where(and(eq(posts.editorRevision, initialKey), eq(posts.status, 'draft')));
       if (existing) return { ...existing, replayed: true };
     }
+    if ((String(err) + String((err as Error).cause)).includes('missing photo alt'))
+      throw missingAlt();
     if (String((err as Error).cause).includes('photo in trash'))
       throw createError({
         statusCode: 409,
@@ -264,9 +275,15 @@ export async function changePublication(db: Db, data: unknown) {
   const { id, editorRevision, action } = parsed.data;
   const revision = crypto.randomUUID();
   const draft = sql`exists(select 1 from post_versions where post_id=${id} and slot='draft')`;
+  // Возврат снятой статьи не создаёт версию. Проверяем alt прямо в UPDATE.
+  const incomplete = sql`exists (
+    select 1 from post_versions v join photos f on
+      (f.id=v.cover_photo_id or f.id in (select photo_id from post_photo_usages where version_id=v.id))
+    where v.post_id=${id} and v.slot='current' and trim(f.alt)=''
+  )`;
   const conditions = {
     unpublish: eq(posts.status, 'published'),
-    republish: eq(posts.status, 'unpublished'),
+    republish: and(eq(posts.status, 'unpublished'), sql`not ${incomplete}`),
     discard: draft,
     restore: sql`not ${draft} and exists(select 1 from post_versions where post_id=${id} and slot='previous')`
   };
@@ -308,6 +325,13 @@ export async function changePublication(db: Db, data: unknown) {
           ]
         : [])
   ]);
+  if (!rows[0] && action === 'republish') {
+    const [post] = await db
+      .select({ id: posts.id })
+      .from(posts)
+      .where(and(eq(posts.id, id), eq(posts.editorRevision, editorRevision), incomplete));
+    if (post) throw missingAlt();
+  }
   if (!rows[0]) throw conflict();
   return rows[0];
 }

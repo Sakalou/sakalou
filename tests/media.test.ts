@@ -2,15 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { getPlatformProxy } from 'wrangler';
-import type { D1Database } from '@cloudflare/workers-types';
+import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
 import { drizzle } from 'drizzle-orm/d1';
 
 import * as schema from '../server/db/schema';
 import { listMedia, getMediaPhoto, listAlbums } from '../server/db/queries/media';
+import { uploadPhoto } from '../server/services/admin/uploadPhoto';
+import { createStorage } from '../server/storage';
+import { byCaptureTime } from '../app/features/media/prepare';
 import { changeAlbum, changePhoto } from '../server/services/admin/media';
 
 test('Альбомы, приватность и защита связанных фото от удаления', async (t) => {
-  const proxy = await getPlatformProxy<{ DB: D1Database }>({
+  const proxy = await getPlatformProxy<{ DB: D1Database; MEDIA: R2Bucket }>({
     persist: false,
     remoteBindings: false,
     envFiles: []
@@ -67,12 +70,21 @@ test('Альбомы, приватность и защита связанных 
   const add = { type: 'add', id, ids: ['p_a', 'p_b', 'p_c'] };
   await changeAlbum(db, add);
   await changeAlbum(db, add);
+  const previews = await listAlbums(db, true);
+  assert.equal(previews.find((a) => a.id === id)?.cover?.id, 'p_a');
+  assert.equal(previews.find((a) => a.id === child.id)?.cover, undefined);
+  assert.equal((await listAlbums(db)).find((a) => a.id === id)?.cover, undefined);
   const firstPage = await listMedia(db, { album: id, offset: 0, limit: 2 });
   assert.deepEqual(
     firstPage.items.map((item) => item.id),
     ['p_a', 'p_b']
   );
   assert.equal(firstPage.more, true);
+  const numbered = await listMedia(db, { album: id, offset: 0, page: 1 });
+  assert.equal(numbered.pagination?.total, 3);
+  assert.equal(firstPage.pagination, undefined);
+  const filtered = await listMedia(db, { album: id, q: 'плоЩАдь', offset: 0, page: 1 });
+  assert.equal(filtered.pagination?.total, 1);
   const expanded = await listMedia(db, { album: id, offset: 0, limit: 48 });
   assert.deepEqual(
     expanded.items.map((item) => item.id),
@@ -85,6 +97,7 @@ test('Альбомы, приватность и защита связанных 
   assert.deepEqual(await list(child.id), add.ids);
   assert.equal((await photo()).memberships.find((m) => m.id === id)?.caption, 'Финиш');
   await changeAlbum(db, { type: 'cover', id, photoId: 'p_a' });
+  assert.equal((await listAlbums(db, true)).find((a) => a.id === id)?.cover?.id, 'p_a');
   await assert.rejects(act('trash'), { statusCode: 409 });
   await changeAlbum(db, { type: 'delete', id });
   assert.equal((await listAlbums(db))[0]?.parentId, null);
@@ -94,6 +107,73 @@ test('Альбомы, приватность и защита связанных 
   await assert.rejects(changeAlbum(db, { ...add, id: child.id }), { statusCode: 409 });
   await act('restore');
   assert.equal((await listMedia(db, { view: 'unused', offset: 0 })).items.length, 1);
+  const batchAlbum = await changeAlbum(db, { ...album, title: 'Пачка' });
+
+  const storage = createStorage(proxy.env.MEDIA);
+  const image = Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', 'base64');
+
+  function upload(uploadId = crypto.randomUUID(), before?: string, albumId = batchAlbum.id) {
+    const meta = {
+      uploadId,
+      albumId,
+      before,
+      location: [50, 27],
+      visible: true,
+      takenAt: null,
+      thumbhash: 'AAAAAAAAAAAA'
+    };
+    return uploadPhoto(db, storage, [
+      { name: 'meta', data: Buffer.from(JSON.stringify(meta)) },
+      { name: 'image', data: image }
+    ]);
+  }
+
+  const token = crypto.randomUUID();
+  const a = await upload(token);
+  assert.equal(a.alt, '');
+  assert.equal('lat' in a, false);
+  assert.equal((await getMediaPhoto(db, a.id)).visible, true);
+  assert.equal((await upload(token)).id, a.id);
+  const c = await upload();
+  const d = await upload();
+  const b = await upload(undefined, c.id);
+  assert.deepEqual(await list(batchAlbum.id), [a.id, b.id, c.id, d.id]);
+  const invalid = crypto.randomUUID();
+  await assert.rejects(upload(invalid, undefined, 'missing'), { statusCode: 422 });
+  assert.equal(await storage.head('photos/p_' + invalid + '/1.webp'), null);
+  assert.equal((await listMedia(db, { view: 'unused', offset: 0 })).items.length, 1);
+  const missingCount = async () =>
+    (await listAlbums(db, true)).find((album) => album.id === batchAlbum.id)?.missingAlt;
+  assert.equal(await missingCount(), 4);
+  const [pending] = (await listMedia(db, { album: batchAlbum.id, offset: 0 })).items;
+  assert.ok(pending);
+  assert.equal(pending.id, a.id);
+  assert.equal(pending.hasLocation, true);
+  assert.equal(pending.visible, true);
+  assert.equal('lat' in pending || 'lng' in pending || 'location' in pending, false);
+  const saved = await changePhoto(db, a.id, {
+    revision: pending.revision,
+    action: { type: 'edit', alt: 'Перевал', visible: false }
+  });
+  assert.equal((await getMediaPhoto(db, a.id)).alt, 'Перевал');
+  assert.equal((await getMediaPhoto(db, a.id)).visible, false);
+
+  assert.equal(await missingCount(), 3);
+  assert.ok(saved.revision > pending.revision);
+  await assert.rejects(
+    changePhoto(db, a.id, {
+      revision: pending.revision,
+      action: { type: 'edit', alt: 'Старая правка', visible: true }
+    }),
+    { statusCode: 409 }
+  );
+  await changePhoto(db, a.id, {
+    revision: saved.revision,
+    action: { type: 'edit', alt: 'Вид с перевала', visible: false }
+  });
+  assert.equal((await getMediaPhoto(db, a.id)).alt, 'Вид с перевала');
+  assert.equal(await missingCount(), 3);
+
   const [post] = await db
     .insert(schema.posts)
     .values({
@@ -120,4 +200,19 @@ test('Альбомы, приватность и защита связанных 
   await db.insert(schema.postPhotoUsages).values({ versionId: version.id, photoId: 'p_a' });
   assert.equal((await photo()).usages[0]?.slot, 'previous');
   await assert.rejects(act('trash'), { statusCode: 409 });
+});
+
+test('Порядок пачки по EXIF с часовыми поясами, без смещения и без времени', () => {
+  function entry(wallTime: number, takenAt: string | null = null) {
+    return { meta: { wallTime, takenAt, location: null } };
+  }
+
+  const a = entry(1, '2026-01-02T10:00:00Z');
+  const b = entry(2, '2026-01-02T09:00:00Z');
+  const undated = entry(Infinity);
+  const first = [undated, a, b];
+  assert.deepEqual(first.sort(byCaptureTime(first)), [b, a, undated]);
+  const c = entry(1);
+  const second = [undated, b, c, a];
+  assert.deepEqual(second.sort(byCaptureTime(second)), [c, a, b, undated]);
 });

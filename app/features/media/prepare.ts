@@ -33,7 +33,7 @@ async function decode(file: File) {
   }
 }
 
-export async function preparePhoto(file: File, alt: string, visible: boolean) {
+export async function readMetadata(file: File) {
   const tags: {
     latitude?: number;
     longitude?: number;
@@ -44,8 +44,36 @@ export async function preparePhoto(file: File, alt: string, visible: boolean) {
     Number.isFinite(tags.latitude) && Number.isFinite(tags.longitude)
       ? [tags.latitude, tags.longitude]
       : null;
-  const date = tags.DateTimeOriginal?.replace(/^(\d{4}):(\d\d):(\d\d) /, '$1-$2-$3T');
+  const date =
+    typeof tags.DateTimeOriginal === 'string' &&
+    tags.DateTimeOriginal.replace(/^(\d{4}):(\d\d):(\d\d) /, '$1-$2-$3T');
   const time = date && tags.OffsetTimeOriginal ? Date.parse(date + tags.OffsetTimeOriginal) : NaN;
+  const wallTime = date ? Date.parse(date + 'Z') : NaN;
+  return {
+    location,
+    takenAt: Number.isFinite(time) ? new Date(time).toISOString() : null,
+    wallTime: Number.isFinite(wallTime) ? wallTime : Infinity
+  };
+}
+
+type Metadata = Awaited<ReturnType<typeof readMetadata>>;
+
+export function byCaptureTime(items: { meta: Metadata }[]) {
+  // При неполном EXIF сравниваем показания часов камер без догадок о часовом поясе.
+  const utc = items.every(({ meta }) => meta.takenAt || !Number.isFinite(meta.wallTime));
+
+  function timestamp(meta: Metadata) {
+    return utc && meta.takenAt ? Date.parse(meta.takenAt) : meta.wallTime;
+  }
+
+  return (a: { meta: Metadata }, b: { meta: Metadata }) => timestamp(a.meta) - timestamp(b.meta);
+}
+
+export async function preparePhoto(
+  file: File,
+  { location, takenAt }: Metadata,
+  options: { visible: boolean; uploadId: string; albumId?: string; before?: string }
+) {
   const image = await decode(file);
   const canvas = document.createElement('canvas');
   try {
@@ -71,10 +99,9 @@ export async function preparePhoto(file: File, alt: string, visible: boolean) {
         form.set(
           'meta',
           JSON.stringify({
-            alt,
-            visible,
+            ...options,
             location,
-            takenAt: Number.isFinite(time) ? new Date(time).toISOString() : null,
+            takenAt,
             thumbhash: btoa(String.fromCharCode(...hash))
           })
         );

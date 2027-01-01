@@ -64,11 +64,43 @@ test('Миграция, изоляция черновика и одна пред
     .prepare("UPDATE post_versions SET track_url='https://mapmagic.app/old' WHERE post_id=1")
     .run();
   await migrate('0006_track_links');
+  await migrate('0007_pending_photo_alt');
+  assert.equal((await binding.prepare('select count(*) as n from photo_variants').first())?.n, 1);
+  await assert.rejects(
+    binding.prepare("UPDATE photos SET alt='' WHERE id='p_test'").run(),
+    /published photo requires alt/
+  );
   const read = async () => (await getEditorArticle(db, 1)).article;
   const publicIds = () => publishedTrackIds(db, 'rides', 'test');
   const publicPost = () => findPublishedPostBySlug(db, 'rides', 'test');
   const act = async (action: string) => changePublication(db, { ...(await read()), action });
   const first = await read();
+  await binding.batch([
+    binding.prepare(
+      "INSERT INTO photos(id,alt,width,height,thumbhash) VALUES ('p_pending','',100,100,'test')"
+    ),
+    binding.prepare(
+      "INSERT INTO photo_variants(photo_id,storage_key,width,height,size_bytes) VALUES ('p_pending','pending.webp',100,100,100)"
+    )
+  ]);
+  const pendingBody = {
+    ...first.body,
+    content: [...first.body.content, { type: 'photo', attrs: { photoId: 'p_pending' } }]
+  };
+  for (const patch of [{ body: pendingBody }, { coverPhotoId: 'p_pending' }]) {
+    await assert.rejects(saveArticle(db, { ...first, ...patch, publish: true }), {
+      statusCode: 422,
+      message: /описания фотографий/
+    });
+  }
+  await assert.rejects(
+    binding
+      .prepare(
+        "insert into post_photo_usages select 'p_pending',id from post_versions where slot='current'"
+      )
+      .run(),
+    /missing photo alt/
+  );
   assert.deepEqual(first.trackLinks, [{ url: 'https://mapmagic.app/old', label: '' }]);
   await assert.rejects(
     saveArticle(db, {
@@ -182,6 +214,10 @@ test('Миграция, изоляция черновика и одна пред
   await act('unpublish');
   assert.equal(await publicPost(), undefined);
   assert.deepEqual(await listPublishedPostUrls(db), []);
+  await binding.prepare("UPDATE photos SET alt='' WHERE id='p_test'").run();
+  await assert.rejects(act('republish'), { statusCode: 422 });
+  assert.equal(await publicPost(), undefined);
+  await binding.prepare("UPDATE photos SET alt='Снимок' WHERE id='p_test'").run();
   await act('republish');
   assert.equal((await publicPost())?.title, 'Первая');
   assert.equal((await read()).title, 'Вторая');

@@ -23,6 +23,10 @@ const busy = ref(false);
 
 const member = computed(() => data.value?.memberships.find((m) => m.id === props.album?.id));
 
+const published = computed(() =>
+  data.value?.usages.some((u) => u.status === 'published' && u.slot === 'current')
+);
+
 const changedPhoto = computed(
   () =>
     data.value &&
@@ -156,12 +160,19 @@ async function save(type: 'trash' | 'restore' | 'edit' | 'cover') {
               <label class="field"
                 >Описание фотографии (alt)<textarea
                   v-model="alt"
-                  required
+                  :required="published"
                   rows="3"
                   maxlength="500"
                 />
               </label>
 
+              <p v-if="!alt.trim()" class="muted">
+                {{
+                  published
+                    ? 'Описание обязательно для опубликованной фотографии.'
+                    : 'Добавьте описание, чтобы использовать снимок в статье.'
+                }}
+              </p>
               <label v-if="data.hasLocation" class="block text-sm"
                 ><input v-model="visible" type="checkbox" /> Разрешить показ места съёмки</label
               >
@@ -184,7 +195,7 @@ async function save(type: 'trash' | 'restore' | 'edit' | 'cover') {
                     type="number"
                     min="1"
                     :max="album.count"
-                    required
+                    :required="published"
                 /></label>
 
                 <button type="button" class="secondary" :disabled="dirty" @click="save('cover')">
@@ -196,7 +207,9 @@ async function save(type: 'trash' | 'restore' | 'edit' | 'cover') {
                 </button>
               </div>
 
-              <button class="action" :disabled="!alt.trim() || !dirty">Сохранить изменения</button>
+              <button class="action" :disabled="(published && !alt.trim()) || !dirty">
+                Сохранить изменения
+              </button>
             </form>
 
             <section class="space-y-2 border-t border-(--line) pt-4 text-sm">

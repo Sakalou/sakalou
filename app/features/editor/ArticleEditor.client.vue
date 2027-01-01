@@ -467,6 +467,8 @@ onMounted(async () => {
 });
 
 function pick(photo: PublicPhoto, position?: number) {
+  if (!photo.alt.trim()) return;
+
   if (picker.value === 'cover') {
     photos[photo.id] = photo;
     form.coverPhotoId = photo.id;

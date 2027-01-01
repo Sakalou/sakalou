@@ -7,7 +7,7 @@ import { unusedPhoto } from '../../db/queries/media';
 import type { Db } from '../../utils/db';
 
 const key = z.string().min(1).max(150);
-const edit = z.object({ alt: z.string().trim().min(1).max(500), visible: z.boolean() });
+const edit = z.object({ alt: z.string().trim().max(500), visible: z.boolean() });
 
 const photoAction = z.object({
   revision: z.number().int(),
@@ -46,7 +46,12 @@ export async function changePhoto(db: Db, id: string, body: unknown) {
         action.type === 'trash' ? unusedPhoto : undefined
       )
     )
-    .returning({ id: photos.id });
+    .returning({ id: photos.id, revision: sql<number>`updated_at` })
+    .catch((err: Error) => {
+      if ((String(err) + String(err.cause)).includes('published photo requires alt'))
+        throw conflict('Нельзя удалить описание фотографии из опубликованной статьи.');
+      throw err;
+    });
   if (!result) throw conflict('Фотография изменилась или используется. Откройте её заново.');
   return result;
 }
@@ -169,4 +174,24 @@ export async function changeAlbum(db: Db, body: unknown) {
     throw e;
   }
   return { id };
+}
+
+// Повтор неудачного файла должен сохранить его место перед уже загруженным соседом.
+export function attachUpload(db: Db, albumId: string, photoId: string, before?: string) {
+  const anchor = sql`(select sort_order from album_photos where album_id=${albumId} and photo_id=${before ?? null})`;
+  const end = sql`(select coalesce(max(sort_order),0)+100 from album_photos where album_id=${albumId})`;
+
+  return [
+    ...(before
+      ? [
+          db
+            .update(albumPhotos)
+            .set({ sortOrder: sql`sort_order+100` })
+            .where(and(eq(albumPhotos.albumId, albumId), sql`sort_order>=${anchor}`))
+        ]
+      : []),
+    db
+      .insert(albumPhotos)
+      .values({ albumId, photoId, sortOrder: before ? sql`coalesce(${anchor}-100,${end})` : end })
+  ];
 }

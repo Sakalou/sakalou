@@ -43,7 +43,6 @@ export const photos = sqliteTable(
     deletedAt: integer('deleted_at', { mode: 'timestamp' })
   },
   (t) => [
-    check('photos_alt', sql`length(trim(${t.alt})) > 0`),
     check('photos_dimensions', sql`${t.width} > 0 AND ${t.height} > 0`),
     check('photos_location_visible', sql`${t.locationVisible} IN (0, 1)`),
     check(

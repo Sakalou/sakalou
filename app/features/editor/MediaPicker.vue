@@ -3,7 +3,7 @@ import { Photo } from '~/entities/photo';
 import type { PublicPhoto } from '#shared/types/photo';
 import EditorIcon from './EditorIcon.vue';
 import { slide, useGallery } from '~/entities/photo/gallery';
-import { UploadPhotos, albumOptions, writeAlbum, mediaError } from '~/features/media';
+import { UploadPhotos, albumOptions, albumPath } from '~/features/media';
 
 export interface AlbumPosition {
   top: number;
@@ -45,7 +45,10 @@ const used = computed(
   () => items.value.filter((photo) => props.insertedPhotos.has(photo.id)).length
 );
 
-const available = (photo: PublicPhoto) => props.cover || !props.insertedPhotos.has(photo.id);
+const uploader = useTemplateRef('uploader');
+const missingAlt = 'Добавьте описание фотографии в медиатеке';
+const available = (photo: PublicPhoto) =>
+  !!photo.alt.trim() && (props.cover || !props.insertedPhotos.has(photo.id));
 
 function drag(event: DragEvent, photo: PublicPhoto) {
   if (!event.dataTransfer || !available(photo)) {
@@ -129,7 +132,13 @@ function restore(position?: AlbumPosition) {
 
 function close(photo?: PublicPhoto) {
   remember();
-  if (photo && !available(photo)) return;
+  if (busy.value || (photo && !available(photo))) return;
+  if (
+    !props.inline &&
+    uploader.value?.hasFiles &&
+    !confirm('Закрыть окно и очистить очередь загрузки?')
+  )
+    return;
   if (photo) emit('pick', photo);
   else emit('close');
 }
@@ -211,16 +220,13 @@ function selectAlbum() {
   load(true);
 }
 
-async function uploaded(ids: string[]) {
+async function uploaded(ids: string[], complete: boolean) {
   adding.value = true;
   try {
-    if (album.value) await writeAlbum({ type: 'add', id: album.value, ids });
     search.value = '';
-    showUpload.value = false;
+    showUpload.value = !complete;
     await loadAlbums();
     await load(true, ids);
-  } catch (e) {
-    error.value = 'Фото загружены в медиатеку. Не удалось добавить их в альбом. ' + mediaError(e);
   } finally {
     adding.value = false;
   }
@@ -299,7 +305,12 @@ onBeforeUnmount(() => {
       </div>
 
       <label class="field"
-        ><select v-model="album" aria-label="Альбом" :disabled="busy" @change="selectAlbum">
+        ><select
+          v-model="album"
+          aria-label="Альбом"
+          :disabled="busy || uploader?.hasFiles"
+          @change="selectAlbum"
+        >
           <option value="">Все альбомы</option>
           <option v-for="a in options" :key="a.id" :value="a.id">{{ a.label }}</option>
         </select></label
@@ -351,7 +362,9 @@ onBeforeUnmount(() => {
     <div class="space-y-3" :class="{ 'px-5 pb-5': !inline }">
       <UploadPhotos
         v-show="showUpload"
+        ref="uploader"
         v-model:busy="uploading"
+        :album-id="album"
         :inert="loading || adding"
         @uploaded="uploaded"
       />
@@ -368,9 +381,12 @@ onBeforeUnmount(() => {
         >
           <button
             class="block w-full overflow-hidden group-hover:opacity-90"
-            :class="{ 'cursor-grab active:cursor-grabbing': inline && available(photo) }"
-            :title="photo.alt"
-            :aria-label="photo.alt"
+            :class="{
+              'cursor-grab active:cursor-grabbing': inline && available(photo),
+              'opacity-50': !photo.alt.trim()
+            }"
+            :title="photo.alt.trim() || missingAlt"
+            :aria-label="photo.alt.trim() || missingAlt"
             :disabled="!available(photo)"
             :draggable="!!inline && available(photo)"
             @dragstart="drag($event, photo)"
@@ -386,17 +402,29 @@ onBeforeUnmount(() => {
             />
           </button>
 
+          <NuxtLink
+            v-if="!photo.alt.trim()"
+            :to="album ? albumPath(album) : '/admin/media?view=all'"
+            target="_blank"
+            rel="noopener"
+            :title="missingAlt"
+            :aria-label="missingAlt"
+            class="absolute top-0 left-0 grid size-8 place-items-center bg-black/70 text-white"
+          >
+            <EditorIcon name="ExclamationTriangle" />
+          </NuxtLink>
           <span
-            v-if="insertedPhotos.has(photo.id)"
+            v-else-if="insertedPhotos.has(photo.id)"
             class="pointer-events-none absolute top-0 left-0 grid size-8 place-items-center bg-black/70 text-white"
           >
             <EditorIcon name="Check" /><span class="sr-only">В тексте</span>
           </span>
 
           <button
-            v-if="inline"
-            class="absolute top-0 right-0 grid size-8 place-items-center bg-black/70 text-white opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
-            :aria-label="'Посмотреть: ' + photo.alt"
+            v-if="inline || !photo.alt.trim()"
+            class="absolute top-0 right-0 grid size-8 place-items-center bg-black/70 text-white group-focus-within:opacity-100 group-hover:opacity-100"
+            :class="{ 'opacity-0': !!photo.alt.trim() }"
+            :aria-label="'Посмотреть: ' + (photo.alt || 'фотография без описания')"
             title="Посмотреть"
             @click="zoom(index)"
           >

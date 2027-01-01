@@ -13,7 +13,6 @@ function target(page: number) {
 <template>
   <nav
     v-if="totalPages > 1"
-    aria-label="Страницы публикаций"
     class="mt-8 flex flex-wrap items-center justify-center gap-y-1 sm:gap-x-2"
   >
     <NuxtLink
