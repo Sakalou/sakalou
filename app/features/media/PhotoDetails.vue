@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Photo } from '~/entities/photo';
+import { broadcastPhotoAlt } from './photoAlt';
 import type { PublicPhoto } from '#shared/types/photo';
 import { writeAlbum, mediaError, type Album } from './albums';
 
@@ -94,16 +95,19 @@ async function save(type: 'trash' | 'restore' | 'edit' | 'cover') {
       savedItem = true;
     }
     if (type === 'trash' || type === 'restore' || (type === 'edit' && changedPhoto.value)) {
+      const description = alt.value.trim();
       const result = await $fetch(url, {
         method: 'PATCH',
         headers: { 'X-Editor': 'sakalou' },
         body: {
           revision: data.value.revision,
-          action: { type, alt: alt.value, visible: visible.value }
+          action: { type, alt: description, visible: visible.value }
         },
         retry: 0
       });
       if (!result?.id) throw Error();
+      if (type === 'edit' && data.value.alt !== description)
+        broadcastPhotoAlt({ ...result, alt: description });
     }
     emit('saved');
   } catch (e) {

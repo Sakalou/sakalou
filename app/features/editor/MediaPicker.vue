@@ -3,7 +3,14 @@ import { Photo } from '~/entities/photo';
 import type { PublicPhoto } from '#shared/types/photo';
 import EditorIcon from './EditorIcon.vue';
 import { slide, useGallery } from '~/entities/photo/gallery';
-import { UploadPhotos, albumOptions, albumPath } from '~/features/media';
+import {
+  UploadPhotos,
+  albumOptions,
+  albumPath,
+  applyPhotoAlt,
+  listenPhotoAlt,
+  type PhotoAlt
+} from '~/features/media';
 
 export interface AlbumPosition {
   top: number;
@@ -144,7 +151,9 @@ function close(photo?: PublicPhoto) {
 }
 
 const search = ref('');
-const items = ref<PublicPhoto[]>([]);
+const items = ref<(PublicPhoto & PhotoAlt)[]>([]);
+const pendingAlt = new Map<string, PhotoAlt>();
+let stopListening: (() => void) | undefined;
 const loading = ref(false);
 const uploading = ref(false);
 
@@ -191,6 +200,10 @@ async function load(reset = false, uploadedIds?: string[], rest = false) {
       const page = await $fetch('/api/admin/photos', {
         query: { q: shownQuery, album: shownAlbum, offset: offset.value, limit }
       });
+      for (const photo of page.items) {
+        const update = pendingAlt.get(photo.id);
+        if (update) applyPhotoAlt(photo, update);
+      }
       items.value.push(...page.items);
       offset.value += limit;
       more.value = page.more && page.items.length > 0;
@@ -211,6 +224,7 @@ async function load(reset = false, uploadedIds?: string[], rest = false) {
   } catch {
     error.value = 'Не удалось загрузить медиатеку. Повторите вход.';
   } finally {
+    pendingAlt.clear();
     loading.value = false;
   }
 }
@@ -243,7 +257,15 @@ watch(
   { flush: 'post' }
 );
 
+function updateDescription(update: PhotoAlt) {
+  const photo = items.value.find((item) => item.id === update.id);
+  if (photo) applyPhotoAlt(photo, update);
+  else if (loading.value && (pendingAlt.get(update.id)?.revision ?? -1) < update.revision)
+    pendingAlt.set(update.id, update);
+}
+
 onMounted(async () => {
+  stopListening = listenPhotoAlt(updateDescription);
   if (dialog.value instanceof HTMLDialogElement) dialog.value.showModal();
   if (props.inline && dialog.value) {
     observer = new IntersectionObserver(
@@ -271,6 +293,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  stopListening?.();
   clearTimeout(timer);
   remember();
   observer?.disconnect();

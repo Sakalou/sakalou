@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Photo } from '~/entities/photo';
+import { broadcastPhotoAlt } from './photoAlt';
 import EditorIcon from '~/features/editor/EditorIcon.vue';
 import { albumPhotos, mediaError, type Album } from './albums';
 
@@ -115,6 +116,7 @@ async function write() {
         body: { revision: photo.revision, action }
       });
       if (result?.id !== photo.id || !Number.isInteger(result.revision)) throw Error();
+      if (photo.alt !== action.alt) broadcastPhotoAlt({ ...result, alt: action.alt });
       photo.alt = action.alt;
       photo.visible = action.visible;
       photo.revision = result.revision;
