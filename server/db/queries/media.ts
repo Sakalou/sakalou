@@ -57,22 +57,34 @@ export async function listMedia(
       desc(photos.id)
     );
   // SQLite LIKE не учитывает регистр кириллицы. Фильтруем до загрузки вариантов.
-  const matches = q
-    ? (await items).filter((r) => r.alt.toLowerCase().includes(q.toLowerCase()))
-    : undefined;
+  const allRows = q ? await items : undefined;
+  const term = q?.toLowerCase() ?? '';
+  const matches = allRows?.filter((r) => r.alt.toLowerCase().includes(term));
   const rows = matches
     ? matches.slice(offset, offset + limit + 1)
     : await items.limit(limit + 1).offset(offset);
 
   // Галерея и панель редактора запрашивают порции по offset без подсчёта страниц.
+  const countMissing = page && album;
+  let missingAlt: number | undefined;
   let total = matches?.length;
+  if (countMissing && allRows) {
+    missingAlt = allRows.filter((row) => !row.alt.trim()).length;
+  }
+
   if (page && total === undefined) {
     const [result] = await db
-      .select({ total: count() })
+      .select({
+        total: count(),
+        ...(countMissing
+          ? { missingAlt: sql<number>`count(*) filter (where trim(${photos.alt})='')` }
+          : {})
+      })
       .from(photos)
       .leftJoin(albumPhotos, membership)
       .where(conditions);
     total = result?.total ?? 0;
+    missingAlt = result?.missingAlt;
   }
   const pageRows = rows.slice(0, limit);
   const map = await loadPhotos(db, new Set(pageRows.map((r) => r.id)), undefined, trash);
@@ -83,6 +95,7 @@ export async function listMedia(
       return photo ? [{ ...photo, ...row, visible: row.hasLocation && row.visible }] : [];
     }),
     pagination: page ? pagination(page, limit, total ?? 0) : undefined,
+    missingAlt,
     more: rows.length > limit
   };
 }
@@ -159,9 +172,6 @@ export async function listAlbums(db: Db, withCovers = false) {
         ? sql<
             string | null
           >`coalesce(albums.cover_photo_id, (select photo_id from album_photos where album_id=albums.id order by sort_order, photo_id desc limit 1))`
-        : sql<null>`null`,
-      missingAlt: withCovers
-        ? sql<number>`(select count(*) from album_photos a join photos p on p.id=a.photo_id where a.album_id=albums.id and trim(p.alt)='')`
         : sql<null>`null`,
       count: sql<number>`(select count(*) from album_photos where album_id=albums.id)`
     })

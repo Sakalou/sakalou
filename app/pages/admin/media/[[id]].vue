@@ -70,13 +70,6 @@ const children = computed(() => {
     });
 });
 
-const albumPages = computed(() => pagination(page.value, ADMIN_PAGE_SIZE, children.value.length));
-const visibleAlbums = computed(() => {
-  if (!overview.value) return children.value;
-  const start = (page.value - 1) * ADMIN_PAGE_SIZE;
-  return children.value.slice(start, start + ADMIN_PAGE_SIZE);
-});
-
 const query = computed(() => ({
   album: albumId.value,
   q: q.value,
@@ -88,17 +81,15 @@ const { data, status, refresh } = await useAsyncData(
   'media-grid',
   () =>
     overview.value
-      ? Promise.resolve({ items: [], more: false, pagination: undefined })
+      ? Promise.resolve({ items: [], more: false, pagination: undefined, missingAlt: undefined })
       : $fetch('/api/admin/photos', { query: query.value }),
   { server: false, watch: [query] }
 );
 
 watchEffect(() => {
-  const pages = overview.value
-    ? albums.value
-      ? albumPages.value
-      : undefined
-    : data.value?.pagination;
+  if (overview.value) return;
+
+  const pages = data.value?.pagination;
   if (pages && pages.page === page.value && pages.page > pages.totalPages) {
     void router.replace({
       query: { ...route.query, page: pages.totalPages > 1 ? pages.totalPages : undefined }
@@ -312,8 +303,8 @@ onBeforeRouteLeave(canLeave);
         >
           <button v-if="album.count" class="secondary" @click="describing = true">
             <EditorIcon name="PencilSquare" /> Описать фотографии
-            <span v-if="album.missingAlt" class="muted">
-              · {{ album.missingAlt }} без описания</span
+            <span v-if="status === 'success' && data?.missingAlt" class="muted">
+              · {{ data.missingAlt }} без описания</span
             >
           </button>
           <button class="secondary" @click="form = 'new'">
@@ -364,15 +355,12 @@ onBeforeRouteLeave(canLeave);
           >
         </form>
 
-        <UiPaginatedGrid
+        <ul
           v-if="(overview || album) && children.length"
-          :page="overview ? page : 1"
-          :total-pages="overview ? albumPages.totalPages : 1"
-          label="Страницы альбомов"
-          grid-class="gap-4 sm:grid-cols-2 xl:grid-cols-3"
+          class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
           :inert="busy || uploading"
         >
-          <li v-for="child in visibleAlbums" :key="child.id" class="min-w-0">
+          <li v-for="child in children" :key="child.id" class="min-w-0">
             <NuxtLink
               :to="albumPath(child.id)"
               class="relative block aspect-4/3 overflow-hidden bg-neutral-100 text-neutral-950 hover:opacity-90 dark:bg-neutral-800"
@@ -401,7 +389,7 @@ onBeforeRouteLeave(canLeave);
               </span>
             </NuxtLink>
           </li>
-        </UiPaginatedGrid>
+        </ul>
         <p v-else-if="overview" class="muted">
           {{ q ? 'Альбомы не найдены' : 'Создайте первый альбом' }}
         </p>

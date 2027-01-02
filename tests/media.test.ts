@@ -180,7 +180,9 @@ test('Альбомы, приватность и защита связанных 
   assert.equal(await storage.head('photos/p_' + invalid + '/1.webp'), null);
   assert.equal((await listMedia(db, { view: 'unused', offset: 0 })).items.length, 1);
   const missingCount = async () =>
-    (await listAlbums(db, true)).find((album) => album.id === batchAlbum.id)?.missingAlt;
+    (await listMedia(db, { album: batchAlbum.id, offset: 0, page: 1 })).missingAlt;
+  assert.ok((await listAlbums(db, true)).every((album) => !('missingAlt' in album)));
+  assert.equal((await listMedia(db, { album: batchAlbum.id, offset: 0 })).missingAlt, undefined);
   assert.equal(await missingCount(), 4);
   const [pending] = (await listMedia(db, { album: batchAlbum.id, offset: 0 })).items;
   assert.ok(pending);
@@ -196,6 +198,9 @@ test('Альбомы, приватность и защита связанных 
   assert.equal((await getMediaPhoto(db, a.id)).visible, false);
 
   assert.equal(await missingCount(), 3);
+  const search = await listMedia(db, { album: batchAlbum.id, offset: 0, page: 1, q: 'перевал' });
+  assert.equal(search.pagination?.total, 1);
+  assert.equal(search.missingAlt, 3);
   assert.ok(saved.revision > pending.revision);
   await assert.rejects(
     changePhoto(db, a.id, {
