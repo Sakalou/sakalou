@@ -30,7 +30,7 @@ const ask = useConfirmation();
 const route = useRoute();
 const router = useRouter();
 const newArticle = !route.query.draft;
-const listPath = useState('admin-list-path', () => '/admin');
+const previousList = useState('admin-list-path', () => '');
 
 const trackFiles = shallowRef<EditorTrack[]>([]);
 const importing = ref(false);
@@ -53,6 +53,16 @@ const form = reactive<ArticleForm>({
   showPhotoLocations: true,
   body: { type: 'doc', content: [{ type: 'paragraph' }] }
 });
+
+const listPath = computed(() => {
+  const section = `/admin/${form.category}`;
+  return previousList.value.split(/[?#]/)[0] === section ? previousList.value : section;
+});
+
+const crumbs = computed(() => [
+  { label: CATEGORY_NAMES[form.category], to: listPath.value },
+  { label: form.title.trim() || (form.id ? 'Без названия' : 'Новая запись') }
+]);
 
 function updateTracks(files: EditorTrack[]) {
   trackFiles.value = files;
@@ -561,15 +571,17 @@ async function publishArticle() {
 </script>
 
 <template>
+  <AdminBreadcrumbs v-if="ready" :items="crumbs" />
+
   <div class="sticky top-0 z-30 mb-5 bg-white dark:bg-neutral-900">
     <div
       class="grid h-(--editor-bar) grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 border-b border-(--line) text-sm sm:gap-x-4 lg:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
     >
       <NuxtLink :to="listPath" class="flex items-center gap-1.5 hover:underline"
-        ><EditorIcon name="ArrowLeft" />Публикации</NuxtLink
+        ><EditorIcon name="ArrowLeft" />{{ CATEGORY_NAMES[form.category] }}</NuxtLink
       >
 
-      <h1 class="truncate border-l border-(--line) pl-2 text-(--muted) sm:pl-4">
+      <span class="truncate border-l border-(--line) pl-2 text-(--muted) sm:pl-4">
         {{
           !ready
             ? 'Редактор'
@@ -584,7 +596,7 @@ async function publishArticle() {
         <span v-if="locked && (hasDraft || dirty)" class="text-amber-900 dark:text-amber-300">
           · Есть правки</span
         >
-      </h1>
+      </span>
 
       <span class="max-w-36 truncate text-right lg:max-w-none" aria-live="polite">
         <button
@@ -732,14 +744,16 @@ async function publishArticle() {
     "
   >
     <section class="min-w-0 lg:self-stretch">
-      <textarea
-        v-model="form.title"
-        aria-label="Заголовок"
-        placeholder="Заголовок статьи"
-        maxlength="240"
-        rows="2"
-        class="article-title w-full resize-y font-raleway text-2xl font-semibold placeholder:text-neutral-400 lg:text-4xl"
-      />
+      <PageTitle :aria-label="form.title.trim() || 'Новая запись'">
+        <textarea
+          v-model="form.title"
+          aria-label="Заголовок"
+          placeholder="Заголовок статьи"
+          maxlength="240"
+          rows="2"
+          class="article-title block w-full resize-y placeholder:text-neutral-400"
+        />
+      </PageTitle>
 
       <div
         v-if="editor"

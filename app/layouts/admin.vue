@@ -11,14 +11,18 @@ useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Ред
         aria-label="Редакция"
         class="flex flex-wrap gap-4 text-sm font-medium text-neutral-950 dark:text-neutral-100"
       >
-        <NuxtLink to="/admin" exact-active-class="text-(--accent) underline underline-offset-4"
-          >Публикации</NuxtLink
+        <NuxtLink
+          v-for="category in CATEGORIES"
+          :key="category"
+          :to="`/admin/${category}`"
+          exact-active-class="text-(--accent) underline underline-offset-4"
+          >{{ CATEGORY_NAMES[category] }}</NuxtLink
         >
 
         <NuxtLink
           to="/admin/media"
           exact-active-class="text-(--accent) underline underline-offset-4"
-          >Медиатека</NuxtLink
+          >Альбомы</NuxtLink
         >
 
         <a href="/" target="_blank" rel="noopener">Открыть сайт ↗</a>

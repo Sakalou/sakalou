@@ -16,6 +16,7 @@ defineProps<{
     | 'Link'
     | 'Photo'
     | 'Album'
+    | 'WrenchScrewdriver'
     | 'VideoCamera'
     | 'ChevronDoubleRight'
     | 'ChevronDoubleLeft'

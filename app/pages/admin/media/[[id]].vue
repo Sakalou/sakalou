@@ -50,7 +50,18 @@ const {
 const options = computed(() => albumOptions(albums.value ?? []));
 const album = computed(() => albums.value?.find((a) => a.id === albumId.value));
 
-const trail = computed(() => albumTrail(albums.value ?? [], albumId.value));
+const title = computed(() => album.value?.title ?? views[view.value]);
+const crumbs = computed(() => {
+  if (overview.value) return [{ label: title.value }];
+
+  const parents = albumTrail(albums.value ?? [], albumId.value).slice(0, -1);
+  return [
+    { label: views.albums, to: '/admin/media' },
+    ...parents.map((parent) => ({ label: parent.title, to: albumPath(parent.id) })),
+    { label: title.value }
+  ];
+});
+
 const childCounts = computed(() => {
   const counts = new Map<string, number>();
   for (const { parentId } of albums.value ?? []) {
@@ -222,25 +233,6 @@ onBeforeRouteLeave(canLeave);
 
 <template>
   <div class="space-y-4">
-    <nav
-      aria-label="Медиатека"
-      class="flex flex-wrap gap-x-4 text-sm sm:gap-x-6"
-      :inert="busy || uploading"
-    >
-      <NuxtLink
-        v-for="(label, key) in views"
-        :key="key"
-        :to="key === 'albums' ? '/admin/media' : { path: '/admin/media', query: { view: key } }"
-        class="border-b-2 py-2 font-medium"
-        :class="
-          (albumId ? 'albums' : view) === key
-            ? 'border-(--accent) text-(--accent)'
-            : 'border-transparent text-gray-500 hover:underline dark:text-neutral-400'
-        "
-        >{{ label }}</NuxtLink
-      >
-    </nav>
-
     <section class="min-w-0 space-y-4">
       <p v-if="albumsError" role="alert" class="error">
         Не удалось загрузить альбомы.
@@ -253,29 +245,34 @@ onBeforeRouteLeave(canLeave);
         Альбом не найден. <NuxtLink to="/admin/media" class="underline">Все альбомы</NuxtLink>
       </p>
       <template v-else>
-        <nav
-          v-if="album"
-          class="muted flex flex-wrap gap-2"
-          aria-label="Путь к альбому"
-          :inert="uploading || busy"
-        >
-          <NuxtLink to="/admin/media" class="hover:underline">Альбомы</NuxtLink>
-          <template v-for="parent in trail.slice(0, -1)" :key="parent.id">
-            /
-            <NuxtLink :to="albumPath(parent.id)" class="hover:underline">{{
-              parent.title
-            }}</NuxtLink></template
-          >
-        </nav>
+        <AdminBreadcrumbs :items="crumbs" :inert="uploading || busy" />
 
         <header class="mb-5 flex flex-wrap items-center justify-between gap-4">
-          <h1 class="min-w-0 font-raleway text-2xl font-bold wrap-anywhere md:text-4xl">
-            {{ album?.title ?? views[view] }}
-          </h1>
+          <PageTitle class="min-w-0 wrap-anywhere">{{ title }}</PageTitle>
           <button v-if="overview" class="action" @click="form = 'new'">
             <EditorIcon name="Plus" /> Новый альбом
           </button>
         </header>
+
+        <nav
+          v-if="!albumId"
+          :aria-label="views.albums"
+          class="flex flex-wrap gap-x-4 text-sm sm:gap-x-6"
+          :inert="busy || uploading"
+        >
+          <NuxtLink
+            v-for="(label, key) in views"
+            :key="key"
+            :to="key === 'albums' ? '/admin/media' : { path: '/admin/media', query: { view: key } }"
+            class="border-b-2 py-2 font-medium"
+            :class="
+              view === key
+                ? 'border-(--accent) text-(--accent)'
+                : 'border-transparent text-gray-500 hover:underline dark:text-neutral-400'
+            "
+            >{{ label }}</NuxtLink
+          >
+        </nav>
 
         <p v-if="album?.description" class="muted">{{ album.description }}</p>
         <UploadPhotos

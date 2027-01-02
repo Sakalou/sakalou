@@ -4,7 +4,8 @@ const route = useRoute();
 
 function onLogoClick() {
   // При смене только query Nuxt по умолчанию сохраняет позицию прокрутки.
-  if (props.admin && route.path === '/admin') window.scrollTo({ top: 0, behavior: 'instant' });
+  if (props.admin && route.path === '/admin/rides')
+    window.scrollTo({ top: 0, behavior: 'instant' });
 }
 </script>
 
