@@ -1,8 +1,20 @@
 <script setup lang="ts">
-const props = defineProps<{ page: number; totalPages: number; gridClass: string; label: string }>();
+const props = defineProps<{
+  page: number;
+  totalPages: number;
+  gridClass: string;
+  label: string;
+  local?: boolean;
+}>();
+const emit = defineEmits<{ navigate: [page: number] }>();
 const grid = useTemplateRef('grid');
 
 let requestedPage: number | undefined;
+
+function navigate(page: number) {
+  if (!props.local) requestedPage = page;
+  emit('navigate', page);
+}
 
 watch(
   () => props.page,
@@ -29,6 +41,6 @@ watch(
       <slot />
     </ul>
 
-    <UiPagination :page :total-pages :aria-label="label" @navigate="requestedPage = $event" />
+    <UiPagination :page :total-pages :aria-label="label" :local @navigate="navigate" />
   </div>
 </template>

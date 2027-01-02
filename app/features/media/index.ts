@@ -1,6 +1,10 @@
-export { default as UploadPhotos } from './UploadPhotos.vue';
-export { default as PhotoDetails } from './PhotoDetails.vue';
-export { default as AlbumForm } from './AlbumForm.vue';
-export * from './albums';
 export { default as AlbumDescriptions } from './AlbumDescriptions.vue';
+export { default as AlbumForm } from './AlbumForm.vue';
+export { default as AlbumGrid } from './AlbumGrid.vue';
+export { default as ImportPhotos } from './ImportPhotos.vue';
+export { default as PhotoDetails } from './PhotoDetails.vue';
+export { default as PhotoGrid } from './PhotoGrid.vue';
+export { default as RemovePhotos } from './RemovePhotos.vue';
+export { default as UploadPhotos } from './UploadPhotos.vue';
+export * from './albums';
 export { listenPhotoAlt, applyPhotoAlt, type PhotoAlt } from './photoAlt';

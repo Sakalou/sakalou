@@ -59,15 +59,16 @@ export async function changePhoto(db: Db, id: string, body: unknown) {
 const selection = z.object({ id: key, ids: z.array(key).min(1).max(500) });
 
 // Один и тот же упорядоченный список связей для диалога и проверки внутри DELETE.
-function removalSnapshot(id: string, ids: string[]) {
+function removalSnapshot(id: string, ids: string[], includeParent = false) {
+  const root = includeParent ? sql`parent_id` : sql`id`;
   return sql`(
     WITH RECURSIVE branch(id) AS (
-      SELECT id FROM albums WHERE id = ${id}
+      SELECT ${root} FROM albums WHERE id = ${id}
       UNION ALL
       SELECT a.id FROM albums a JOIN branch b ON a.parent_id = b.id
     )
-    SELECT json_group_array(json_array(album_id, title, photo_id)) FROM (
-      SELECT p.album_id, a.title, p.photo_id
+    SELECT json_group_array(json_array(album_id, title, photo_id, parent_id)) FROM (
+      SELECT p.album_id, a.title, p.photo_id, a.parent_id
       FROM branch b JOIN albums a ON a.id = b.id JOIN album_photos p ON p.album_id = b.id
       WHERE p.photo_id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))
       ORDER BY p.album_id, p.photo_id
@@ -75,24 +76,53 @@ function removalSnapshot(id: string, ids: string[]) {
   )`;
 }
 
+const removalRows = z.array(z.tuple([key, z.string(), key, key.nullable()]));
+
+function affectedAlbums(snapshot: string, root: string, expected: number) {
+  const rows = removalRows.parse(JSON.parse(snapshot));
+  const affected = new Map<string, string>();
+  let count = 0;
+  for (const [albumId, title] of rows) {
+    if (albumId === root) count++;
+    affected.set(albumId, title);
+  }
+
+  if (count !== expected) throw conflict('Состав альбома изменился. Обновите список.');
+  return affected;
+}
+
 export async function previewRemoval(db: Db, body: unknown) {
   const parsed = selection.safeParse(body);
   if (!parsed.success)
     throw createError({ statusCode: 422, message: 'Проверьте выбранные снимки' });
-  const { id, ids } = parsed.data;
-  const { snapshot } = await db.get<{ snapshot: string }>(
-    sql`SELECT ${removalSnapshot(id, ids)} AS snapshot`
-  );
-  const rows = z.array(z.tuple([key, z.string(), key])).parse(JSON.parse(snapshot));
-  const affected = new Map<string, string>();
-  let count = 0;
-  for (const [albumId, title] of rows) {
-    if (albumId === id) count++;
-    else affected.set(albumId, title);
-  }
 
-  if (count !== new Set(ids).size) throw conflict('Состав альбома изменился. Обновите список.');
-  return { snapshot, children: [...affected.values()] };
+  const { id, ids } = parsed.data;
+  const [plan] = await db
+    .select({
+      title: albums.title,
+      parentId: albums.parentId,
+      snapshot: sql<string>`${removalSnapshot(id, ids)}`,
+      extended: sql<
+        string | null
+      >`case when ${albums.parentId} is not null then ${removalSnapshot(id, ids, true)} end`
+    })
+    .from(albums)
+    .where(eq(albums.id, id));
+  if (!plan) throw conflict('Альбом недоступен. Обновите список.');
+
+  const count = new Set(ids).size;
+  const branch = affectedAlbums(plan.snapshot, id, count);
+  const children = [...branch].filter(([key]) => key !== id).map(([, title]) => title);
+  const result = { title: plan.title, snapshot: plan.snapshot, children };
+  if (!plan.parentId || !plan.extended) return { ...result, parent: null };
+
+  const extended = affectedAlbums(plan.extended, plan.parentId, count);
+  const title = extended.get(plan.parentId);
+  if (!title) throw conflict('Родительский альбом недоступен. Обновите список.');
+  extended.delete(plan.parentId);
+  for (const albumId of branch.keys()) extended.delete(albumId);
+
+  return { ...result, parent: { title, snapshot: plan.extended, others: [...extended.values()] } };
 }
 
 const albumAction = z.discriminatedUnion('type', [
@@ -105,7 +135,11 @@ const albumAction = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('delete'), id: key }),
   selection.extend({ type: z.literal('add') }),
-  selection.extend({ type: z.literal('remove'), snapshot: z.string().min(1) }),
+  selection.extend({
+    type: z.literal('remove'),
+    snapshot: z.string().min(1),
+    includeParent: z.boolean().default(false)
+  }),
   z.object({ type: z.literal('cover'), id: key, photoId: key.nullable() }),
   z.object({
     type: z.literal('item'),
@@ -154,7 +188,7 @@ export async function changeAlbum(db: Db, body: unknown) {
           (album_id, photo_id) IN (
             SELECT json_extract(value, '$[0]'), json_extract(value, '$[2]')
             FROM json_each(${snapshot})
-            WHERE ${removalSnapshot(id, ids)} = ${snapshot}
+            WHERE ${removalSnapshot(id, ids, action.includeParent)} = ${snapshot}
           )
         `);
         if (!removed.meta.changes)

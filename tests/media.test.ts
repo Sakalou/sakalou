@@ -92,7 +92,21 @@ test('Альбомы, приватность и защита связанных 
     add.ids
   );
   assert.equal(expanded.more, false);
-  await changeAlbum(db, { ...add, id: child.id });
+  await t.test('Импорт отмечает только снимки, уже добавленные в выбранный альбом', async () => {
+    const source = { album: id, destination: child.id, page: 1, offset: 0 };
+    assert.ok(numbered.items.every((photo) => !('inDestination' in photo)));
+    await changeAlbum(db, { ...add, id: child.id, ids: ['p_a'] });
+    const result = await listMedia(db, source);
+    assert.deepEqual(
+      result.items.map((photo) => photo.inDestination),
+      [true, false, false]
+    );
+    assert.equal(result.missingAlt, undefined);
+    await changeAlbum(db, { ...add, id: child.id });
+    assert.ok((await listMedia(db, source)).items.every((photo) => photo.inDestination));
+    assert.deepEqual(await list(id), add.ids);
+    assert.deepEqual(await list(child.id), add.ids);
+  });
   await changeAlbum(db, { type: 'item', id, photoId: 'p_a', position: 3, caption: 'Финиш' });
   assert.deepEqual(await list(id), ['p_b', 'p_c', 'p_a']);
   assert.deepEqual(await list(child.id), add.ids);
@@ -285,6 +299,70 @@ test('Альбомы, приватность и защита связанных 
     }
     await changeAlbum(db, { type: 'delete', id: best.id });
     assert.deepEqual(await list(day.id), [a.id]);
+  });
+
+  await t.test('По галочке удаляем из родителя и соседних подборок, но не выше', async () => {
+    const make = async (title: string, parentId: string | null = null) =>
+      (await changeAlbum(db, { ...album, title, parentId })).id;
+    const root = await make('Все поездки');
+    const trip = await make('Поездка', root);
+    const day = await make('День', trip);
+    const best = await make('Лучшие', day);
+    const nearby = await make('Маршрут', trip);
+    const stops = await make('Остановки', nearby);
+    const empty = await make('Пустой', trip);
+    const addTo = (id: string, ids: string[]) => changeAlbum(db, { type: 'add', id, ids });
+    await addTo(best, [a.id, b.id]);
+    await addTo(stops, [a.id, c.id]);
+    await addTo(empty, [c.id]);
+
+    const selection = { id: day, ids: [a.id, b.id] };
+    assert.equal((await previewRemoval(db, { ...selection, id: root })).parent, null);
+    const plan = await previewRemoval(db, selection);
+    assert.deepEqual(plan.children, ['Лучшие']);
+    assert.equal(plan.parent?.title, 'Поездка');
+    assert.deepEqual(plan.parent?.others.sort(), ['Маршрут', 'Остановки']);
+    const extended = { type: 'remove', ...selection, snapshot: plan.parent?.snapshot };
+    await assert.rejects(changeAlbum(db, extended), { statusCode: 409 });
+
+    await addTo(nearby, [b.id]);
+    await assert.rejects(changeAlbum(db, { ...extended, includeParent: true }), {
+      statusCode: 409
+    });
+    assert.deepEqual(await list(day), [a.id, b.id]);
+    await remove(day, [b.id]);
+    assert.ok((await list(nearby)).includes(b.id));
+    assert.ok((await list(trip)).includes(b.id));
+
+    const single = { id: day, ids: [a.id] };
+    const next = await previewRemoval(db, single);
+    await changeAlbum(db, { type: 'cover', id: nearby, photoId: a.id });
+    await changeAlbum(db, {
+      type: 'remove',
+      ...single,
+      includeParent: true,
+      snapshot: next.parent?.snapshot
+    });
+    for (const id of [best, day, trip, stops, nearby]) assert.ok(!(await list(id)).includes(a.id));
+    assert.deepEqual(await list(trip), [b.id, c.id]);
+    assert.deepEqual(await list(root), [a.id, b.id, c.id]);
+    assert.deepEqual(await list(empty), [c.id]);
+    assert.equal((await listAlbums(db)).find((r) => r.id === nearby)?.coverPhotoId, null);
+
+    await addTo(day, [b.id]);
+    const moved = await previewRemoval(db, { id: day, ids: [b.id] });
+    await changeAlbum(db, { ...album, id: day, title: 'День', parentId: nearby });
+    await assert.rejects(
+      changeAlbum(db, {
+        type: 'remove',
+        id: day,
+        ids: [b.id],
+        includeParent: true,
+        snapshot: moved.parent?.snapshot
+      }),
+      { statusCode: 409 }
+    );
+    assert.deepEqual(await list(day), [b.id]);
   });
 
   const [post] = await db

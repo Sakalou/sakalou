@@ -137,16 +137,19 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="space-y-3">
-    <label v-if="!started" class="action cursor-pointer focus-within:ring-2"
-      ><EditorIcon name="Plus" />{{ files.length ? 'Добавить ещё' : 'Загрузить фото'
-      }}<input
-        class="sr-only"
-        type="file"
-        multiple
-        accept=".heic,.heif,.jpg,.jpeg,.webp,.png,image/heic,image/heif,image/jpeg,image/png,image/webp"
-        :disabled="busy"
-        @change="select"
-    /></label>
+    <div v-if="!started" class="flex flex-wrap gap-3">
+      <label class="action cursor-pointer focus-within:ring-2"
+        ><EditorIcon name="Plus" />{{ files.length ? 'Добавить ещё' : 'Загрузить фото'
+        }}<input
+          class="sr-only"
+          type="file"
+          multiple
+          accept=".heic,.heif,.jpg,.jpeg,.webp,.png,image/heic,image/heif,image/jpeg,image/png,image/webp"
+          :disabled="busy"
+          @change="select"
+      /></label>
+      <slot v-if="!files.length" />
+    </div>
 
     <p class="muted">
       HEIF, HEIC, JPEG, PNG, WebP. После загрузки фото доступно по прямой ссылке, даже если статья

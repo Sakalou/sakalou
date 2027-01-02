@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import EditorIcon from '~/features/editor/EditorIcon.vue';
 import { slide, useGallery } from '~/entities/photo/gallery';
-import { Photo } from '~/entities/photo';
 import {
   AlbumDescriptions,
+  AlbumGrid,
+  ImportPhotos,
+  PhotoGrid,
+  RemovePhotos,
   albumPhotos,
   albumPath,
   albumTrail,
@@ -31,7 +34,7 @@ const view = computed(() => {
   return key === 'trash' || key === 'unused' || key === 'all' ? key : 'albums';
 });
 const overview = computed(() => view.value === 'albums');
-const sort = computed(() => route.query.sort || 'new');
+const sort = computed(() => (typeof route.query.sort === 'string' ? route.query.sort : 'new'));
 const page = computed(() => Math.min(400000, parsePage(route.query.page) ?? 1));
 
 const q = computed(() => (typeof route.query.q === 'string' ? route.query.q.slice(0, 120) : ''));
@@ -62,31 +65,6 @@ const crumbs = computed(() => {
   ];
 });
 
-const childCounts = computed(() => {
-  const counts = new Map<string, number>();
-  for (const { parentId } of albums.value ?? []) {
-    if (parentId) counts.set(parentId, (counts.get(parentId) ?? 0) + 1);
-  }
-  return counts;
-});
-
-const children = computed(() => {
-  const term = q.value.trim().toLowerCase();
-  return (albums.value ?? [])
-    .filter(
-      (a) =>
-        a.parentId === (albumId.value || null) &&
-        (!overview.value || a.title.toLowerCase().includes(term))
-    )
-    .sort((a, b) => {
-      const title = a.title.localeCompare(b.title, 'ru', { numeric: true });
-      if (sort.value === 'title') return title;
-      if (sort.value === 'count') return b.count - a.count || title;
-
-      return (sort.value === 'old' ? 1 : -1) * a.createdAt.localeCompare(b.createdAt) || title;
-    });
-});
-
 const query = computed(() => ({
   album: albumId.value,
   q: q.value,
@@ -114,6 +92,8 @@ watchEffect(() => {
   }
 });
 
+const importing = ref(false);
+const removing = ref(false);
 const describing = ref(false);
 const active = ref<PublicPhoto>();
 const form = ref<'new' | 'edit'>();
@@ -179,42 +159,33 @@ async function reload() {
   await Promise.all([refreshAlbums(), refresh()]);
 }
 
+async function imported() {
+  importing.value = false;
+  await reload();
+  notice.value = 'Фотографии добавлены в альбом.';
+}
+
 async function savedAlbum(id: string) {
   form.value = undefined;
   await openAlbum(id);
   await reload();
 }
 
-async function batch(
-  type: 'add' | 'remove',
-  ids = selected.value,
-  id = type === 'add' ? destination.value : albumId.value
-) {
-  if (!id || !ids.length) return;
+async function removed() {
+  removing.value = false;
+  error.value = '';
+  await reload();
+  notice.value = 'Фотографии убраны из альбома.';
+}
+
+async function addSelected() {
+  if (!destination.value || !selected.value.length) return;
   busy.value = true;
   error.value = notice.value = '';
   try {
-    if (type === 'remove') {
-      const { snapshot, children } = await $fetch('/api/admin/albums/removal', {
-        method: 'POST',
-        headers: { 'X-Editor': 'sakalou' },
-        body: { id, ids }
-      });
-      const nested = children.map((name) => `«${name}»`).join(', ');
-      const message = nested
-        ? `Убрать выбранные снимки из альбома «${album.value?.title}» и вложенных альбомов (${nested})?`
-        : `Убрать выбранные снимки из альбома «${album.value?.title}»?`;
-      const details =
-        'Подписи и обложки с этими снимками будут сняты в указанных альбомах. Файлы, статьи и другие альбомы сохранятся.';
-      if (!(await ask(`${message} ${details}`, 'Убрать'))) return;
-
-      await writeAlbum({ type, id, ids, snapshot });
-    } else {
-      await writeAlbum({ type, id, ids });
-    }
+    await writeAlbum({ type: 'add', id: destination.value, ids: selected.value });
     await reload();
-    notice.value =
-      type === 'add' ? 'Фотографии добавлены в альбом.' : 'Фотографии убраны из альбома.';
+    notice.value = 'Фотографии добавлены в альбом.';
   } catch (e) {
     error.value = mediaError(e);
   } finally {
@@ -223,7 +194,7 @@ async function batch(
 }
 
 function canLeave() {
-  if (uploading.value || busy.value) return false;
+  if (uploading.value || busy.value || importing.value || removing.value) return false;
 
   return (
     !uploader.value?.hasFiles ||
@@ -232,7 +203,7 @@ function canLeave() {
 }
 
 onBeforeRouteUpdate((to) => {
-  if (uploading.value) return false;
+  if (uploading.value || removing.value) return false;
   if (String(to.params.id || to.query.album || '') !== albumId.value) return canLeave();
 });
 
@@ -291,7 +262,11 @@ onBeforeRouteLeave(canLeave);
           :inert="busy"
           :album-id="album.id"
           @uploaded="reload"
-        />
+        >
+          <button class="secondary" @click="importing = true">
+            <EditorIcon name="Album" /> Импорт фото
+          </button>
+        </UploadPhotos>
 
         <div
           v-if="album"
@@ -352,54 +327,20 @@ onBeforeRouteLeave(canLeave);
           >
         </form>
 
-        <ul
-          v-if="(overview || album) && children.length"
-          class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+        <AlbumGrid
+          v-if="(overview || album) && albums"
+          :albums
+          :parent="albumId"
+          :search="q"
+          :sort="sort"
           :inert="busy || uploading"
         >
-          <li v-for="child in children" :key="child.id" class="min-w-0">
-            <NuxtLink
-              :to="albumPath(child.id)"
-              class="relative block aspect-4/3 overflow-hidden bg-neutral-100 text-neutral-950 hover:opacity-90 dark:bg-neutral-800"
-            >
-              <Photo
-                v-if="child.cover"
-                :photo="child.cover"
-                alt=""
-                fit="cover"
-                class="absolute inset-0 h-full!"
-                sizes="(max-width:639px) 95vw, (max-width:1023px) 48vw, (max-width:1279px) 32vw, 340px"
-              />
-              <EditorIcon
-                v-else
-                name="Folder"
-                class="absolute top-1/3 left-1/2 size-12 -translate-x-1/2 text-neutral-400"
-              />
-              <span class="absolute bottom-0 left-0 max-w-full p-3 text-base lg:text-lg">
-                <span
-                  class="flex w-fit items-center gap-1 bg-white/90 px-1.5 py-0.5 text-sm tabular-nums"
-                >
-                  <template v-if="childCounts.has(child.id)">
-                    <EditorIcon name="Album" class="size-4" />
-                    <span class="sr-only">Вложенных альбомов</span>
-                    {{ childCounts.get(child.id) }}
-                    <span aria-hidden="true" class="mx-1 h-3 border-l border-neutral-400" />
-                  </template>
-                  <EditorIcon name="Photo" class="size-4" />
-                  <span class="sr-only">Фотографий</span>
-                  {{ child.count }}
-                </span>
-                <span
-                  class="bg-white/90 box-decoration-clone px-1 py-0.5 font-raleway font-semibold wrap-anywhere"
-                  >{{ child.title }}</span
-                >
-              </span>
-            </NuxtLink>
-          </li>
-        </ul>
-        <p v-else-if="overview" class="muted">
-          {{ q ? 'Альбомы не найдены' : 'Создайте первый альбом' }}
-        </p>
+          <template #empty>
+            <p v-if="overview" class="muted">
+              {{ q ? 'Альбомы не найдены' : 'Создайте первый альбом' }}
+            </p>
+          </template>
+        </AlbumGrid>
 
         <template v-if="!overview">
           <h2 v-if="album" class="text-xl font-semibold">Фотографии · {{ album.count }}</h2>
@@ -451,10 +392,10 @@ onBeforeRouteLeave(canLeave);
               </select></label
             >
 
-            <button class="action" :disabled="!destination" @click="batch('add')">
+            <button class="action" :disabled="!destination" @click="addSelected">
               Добавить в альбом
             </button>
-            <button v-if="album" class="secondary" @click="batch('remove')">
+            <button v-if="album" class="secondary" @click="removing = true">
               Убрать из альбома
             </button>
             <button class="text-sm underline" @click="selected = []">Снять выделение</button>
@@ -471,64 +412,37 @@ onBeforeRouteLeave(canLeave);
           <template v-else>
             <p v-if="!data.items.length" class="muted">Нет подходящих фотографий.</p>
 
-            <UiPaginatedGrid
+            <PhotoGrid
+              v-model="selected"
+              :photos="data.items"
               :page="data.pagination.page"
               :total-pages="data.pagination.totalPages"
-              label="Страницы фотографий"
-              grid-class="grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
+              :cover-id="album?.coverPhotoId"
+              :trash="view === 'trash'"
+              :loading-album
               :inert="busy || uploading || status === 'pending'"
-            >
-              <li
-                v-for="(photo, index) in data.items"
-                :key="photo.id"
-                class="group relative min-w-0"
-              >
-                <button
-                  class="block w-full text-left"
-                  :aria-label="photo.alt || 'Посмотреть фотографию без описания'"
-                  :disabled="loadingAlbum"
-                  @click="preview(index)"
-                >
-                  <Photo
-                    :photo="photo"
-                    sizes="(max-width:600px) 45vw,220px"
-                    fit="cover"
-                    class="aspect-4/3 overflow-hidden group-hover:opacity-90"
-                  />
-                </button>
-
-                <button
-                  :class="{ 'photo-control': photo.alt.trim() }"
-                  :title="photo.alt.trim() ? 'Свойства' : 'Добавить описание'"
-                  class="absolute top-0 right-0 grid size-9 place-items-center bg-black/70 text-white"
-                  :aria-label="'Свойства ' + (photo.alt || 'фотографии без описания')"
-                  @click="active = photo"
-                >
-                  <EditorIcon
-                    :name="photo.alt.trim() ? 'InformationCircle' : 'ExclamationTriangle'"
-                  />
-                </button>
-                <input
-                  v-if="view !== 'trash'"
-                  v-model="selected"
-                  type="checkbox"
-                  :class="{ 'photo-control': !selected.length }"
-                  class="absolute top-2 left-2 size-5 cursor-pointer accent-(--accent)"
-                  :aria-label="'Выбрать ' + (photo.alt || 'фотографию без описания')"
-                  :value="photo.id"
-                  :disabled="selected.length >= 500 && !selected.includes(photo.id)"
-                />
-
-                <span
-                  v-if="album?.coverPhotoId === photo.id"
-                  class="pointer-events-none absolute bottom-0 left-0 bg-black/70 px-2 py-1 text-xs text-white"
-                  >Обложка</span
-                >
-              </li>
-            </UiPaginatedGrid>
+              @preview="preview"
+              @details="active = $event"
+            />
           </template>
         </template>
       </template>
+      <RemovePhotos
+        v-if="removing && album"
+        :id="album.id"
+        :ids="selected"
+        @close="removing = false"
+        @removed="removed"
+      />
+
+      <ImportPhotos
+        v-if="importing && album && albums"
+        :albums
+        :destination="album"
+        @close="importing = false"
+        @imported="imported"
+      />
+
       <AlbumDescriptions v-if="describing && album" :album @close="closeDescriptions" />
 
       <PhotoDetails
@@ -550,11 +464,3 @@ onBeforeRouteLeave(canLeave);
     </section>
   </div>
 </template>
-
-<style scoped>
-@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
-  .group:not(:hover):not(:focus-within) .photo-control {
-    opacity: 0;
-  }
-}
-</style>

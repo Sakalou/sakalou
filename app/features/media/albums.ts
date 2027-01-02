@@ -1,3 +1,5 @@
+import type { PublicPhoto } from '#shared/types/photo';
+
 export interface Album {
   id: string;
   title: string;
@@ -5,6 +7,8 @@ export interface Album {
   parentId: string | null;
   coverPhotoId: string | null;
   count: number;
+  createdAt: string;
+  cover?: PublicPhoto;
 }
 
 export function albumOptions(albums: Album[]) {

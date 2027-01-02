@@ -24,13 +24,14 @@ export async function listMedia(
   filter: {
     page?: number;
     album?: string;
+    destination?: string;
     view?: string;
     q?: string;
     offset: number;
     limit?: number;
   }
 ) {
-  const { album, view, q, page } = filter;
+  const { album, destination, view, q, page } = filter;
   const limit = page ? MEDIA_PAGE_SIZE : (filter.limit ?? ADMIN_PAGE_SIZE);
   const offset = page ? (page - 1) * limit : filter.offset;
   const trash = view === 'trash';
@@ -45,6 +46,14 @@ export async function listMedia(
       id: photos.id,
       alt: photos.alt,
       caption: albumPhotos.caption,
+      ...(destination
+        ? {
+            inDestination:
+              sql<boolean>`exists(select 1 from album_photos dest where dest.album_id=${destination} and dest.photo_id=photos.id)`.mapWith(
+                Boolean
+              )
+          }
+        : {}),
       revision: sql<number>`photos.updated_at`,
       hasLocation: sql<boolean>`photos.lat is not null and photos.lng is not null`.mapWith(Boolean),
       visible: photos.locationVisible
@@ -65,7 +74,7 @@ export async function listMedia(
     : await items.limit(limit + 1).offset(offset);
 
   // Галерея и панель редактора запрашивают порции по offset без подсчёта страниц.
-  const countMissing = page && album;
+  const countMissing = page && album && !destination;
   let missingAlt: number | undefined;
   let total = matches?.length;
   if (countMissing && allRows) {

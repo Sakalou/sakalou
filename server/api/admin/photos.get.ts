@@ -3,6 +3,7 @@ import { listMedia } from '../../db/queries/media';
 
 const filter = z.object({
   page: z.coerce.number().int().min(1).max(400000).optional(),
+  destination: z.string().min(1).max(150).optional(),
   album: z.string().max(150).optional(),
   view: z.enum(['all', 'unused', 'trash']).optional(),
   q: z.string().trim().max(120).optional(),
