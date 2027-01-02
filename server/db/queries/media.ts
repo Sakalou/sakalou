@@ -1,7 +1,7 @@
 import { count, and, asc, desc, eq, isNull, isNotNull, or, sql } from 'drizzle-orm';
 import { createError } from 'h3';
 
-import { ADMIN_PAGE_SIZE, pagination } from '../../../shared/utils/pagination';
+import { ADMIN_PAGE_SIZE, MEDIA_PAGE_SIZE, pagination } from '../../../shared/utils/pagination';
 import type { Db } from '../../utils/db';
 import {
   photos,
@@ -31,7 +31,7 @@ export async function listMedia(
   }
 ) {
   const { album, view, q, page } = filter;
-  const limit = page ? ADMIN_PAGE_SIZE : (filter.limit ?? ADMIN_PAGE_SIZE);
+  const limit = page ? MEDIA_PAGE_SIZE : (filter.limit ?? ADMIN_PAGE_SIZE);
   const offset = page ? (page - 1) * limit : filter.offset;
   const trash = view === 'trash';
   const membership = and(eq(albumPhotos.photoId, photos.id), eq(albumPhotos.albumId, album || ''));

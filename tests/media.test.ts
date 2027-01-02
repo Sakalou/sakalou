@@ -82,6 +82,7 @@ test('Альбомы, приватность и защита связанных 
   assert.equal(firstPage.more, true);
   const numbered = await listMedia(db, { album: id, offset: 0, page: 1 });
   assert.equal(numbered.pagination?.total, 3);
+  assert.equal(numbered.pagination?.pageSize, 48);
   assert.equal(firstPage.pagination, undefined);
   const filtered = await listMedia(db, { album: id, q: 'плоЩАдь', offset: 0, page: 1 });
   assert.equal(filtered.pagination?.total, 1);

@@ -3,7 +3,6 @@ import EditorIcon from '~/features/editor/EditorIcon.vue';
 import { slide, useGallery } from '~/entities/photo/gallery';
 import { Photo } from '~/entities/photo';
 import {
-  AlbumTree,
   AlbumDescriptions,
   albumPhotos,
   albumPath,
@@ -23,7 +22,7 @@ const ask = useConfirmation();
 const route = useRoute();
 const router = useRouter();
 
-const views = { all: 'Все фото', unused: 'Не используются', trash: 'Корзина' };
+const views = { albums: 'Альбомы', all: 'Все фото', unused: 'Не используются', trash: 'Корзина' };
 
 const albumId = computed(() => String(route.params.id || route.query.album || ''));
 const view = computed(() => {
@@ -32,7 +31,6 @@ const view = computed(() => {
   return key === 'trash' || key === 'unused' || key === 'all' ? key : 'albums';
 });
 const overview = computed(() => view.value === 'albums');
-const menu = ref(false);
 const sort = computed(() => route.query.sort || 'new');
 const page = computed(() => Math.min(400000, parsePage(route.query.page) ?? 1));
 
@@ -53,6 +51,14 @@ const options = computed(() => albumOptions(albums.value ?? []));
 const album = computed(() => albums.value?.find((a) => a.id === albumId.value));
 
 const trail = computed(() => albumTrail(albums.value ?? [], albumId.value));
+const childCounts = computed(() => {
+  const counts = new Map<string, number>();
+  for (const { parentId } of albums.value ?? []) {
+    if (parentId) counts.set(parentId, (counts.get(parentId) ?? 0) + 1);
+  }
+  return counts;
+});
+
 const children = computed(() => {
   const term = q.value.trim().toLowerCase();
   return (albums.value ?? [])
@@ -110,7 +116,6 @@ const error = ref('');
 
 watch([albumId, view, q], () => {
   selected.value = [];
-  menu.value = false;
   active.value = undefined;
   destination.value = '';
   notice.value = '';
@@ -140,7 +145,7 @@ async function preview(index: number) {
     const photos = await albumPhotos(id, q.value);
     if (path !== route.fullPath) return;
     const pictures = photos.map((p) => slide(p, p.caption ?? undefined));
-    await openGallery(pictures, undefined, (page.value - 1) * ADMIN_PAGE_SIZE + index);
+    await openGallery(pictures, undefined, (page.value - 1) * MEDIA_PAGE_SIZE + index);
   } catch {
     error.value = 'Не удалось открыть альбом.';
   } finally {
@@ -216,38 +221,25 @@ onBeforeRouteLeave(canLeave);
 </script>
 
 <template>
-  <div class="grid items-start gap-5 lg:grid-cols-[256px_minmax(0,1fr)] lg:gap-6">
-    <aside
-      class="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-auto"
+  <div class="space-y-4">
+    <nav
+      aria-label="Медиатека"
+      class="flex flex-wrap gap-x-4 text-sm sm:gap-x-6"
       :inert="busy || uploading"
     >
-      <button class="secondary lg:hidden!" :aria-expanded="menu" @click="menu = !menu">
-        <EditorIcon name="Folder" /> Навигация
-      </button>
-      <nav
-        aria-label="Медиатека"
-        class="text-sm lg:block"
-        :class="{ hidden: !menu }"
-        @click="($event.target as Element).closest('a') && (menu = false)"
+      <NuxtLink
+        v-for="(label, key) in views"
+        :key="key"
+        :to="key === 'albums' ? '/admin/media' : { path: '/admin/media', query: { view: key } }"
+        class="border-b-2 py-2 font-medium"
+        :class="
+          (albumId ? 'albums' : view) === key
+            ? 'border-(--accent) text-(--accent)'
+            : 'border-transparent text-gray-500 hover:underline dark:text-neutral-400'
+        "
+        >{{ label }}</NuxtLink
       >
-        <NuxtLink to="/admin/media" class="mb-2 flex items-center gap-2 py-2 text-lg font-semibold"
-          ><EditorIcon name="Folder" /> Альбомы</NuxtLink
-        >
-        <AlbumTree :albums="albums ?? []" :active="albumId" />
-        <div class="mt-4 border-t border-neutral-200 pt-3 dark:border-neutral-700">
-          <NuxtLink
-            v-for="(label, key) in views"
-            :key="key"
-            class="block px-2 py-2 hover:underline"
-            :class="{
-              'bg-neutral-100 font-semibold dark:bg-neutral-800': !albumId && key === view
-            }"
-            :to="{ path: '/admin/media', query: { view: key } }"
-            >{{ label }}</NuxtLink
-          >
-        </div>
-      </nav>
-    </aside>
+    </nav>
 
     <section class="min-w-0 space-y-4">
       <p v-if="albumsError" role="alert" class="error">
@@ -278,7 +270,7 @@ onBeforeRouteLeave(canLeave);
 
         <header class="mb-5 flex flex-wrap items-center justify-between gap-4">
           <h1 class="min-w-0 font-raleway text-2xl font-bold wrap-anywhere md:text-4xl">
-            {{ album?.title ?? (view === 'albums' ? 'Альбомы' : views[view]) }}
+            {{ album?.title ?? views[view] }}
           </h1>
           <button v-if="overview" class="action" @click="form = 'new'">
             <EditorIcon name="Plus" /> Новый альбом
@@ -357,7 +349,7 @@ onBeforeRouteLeave(canLeave);
 
         <ul
           v-if="(overview || album) && children.length"
-          class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+          class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
           :inert="busy || uploading"
         >
           <li v-for="child in children" :key="child.id" class="min-w-0">
@@ -371,7 +363,7 @@ onBeforeRouteLeave(canLeave);
                 alt=""
                 fit="cover"
                 class="absolute inset-0 h-full!"
-                sizes="(max-width:640px) 95vw,380px"
+                sizes="(max-width:639px) 95vw, (max-width:1023px) 48vw, (max-width:1279px) 32vw, 340px"
               />
               <EditorIcon
                 v-else
@@ -379,9 +371,19 @@ onBeforeRouteLeave(canLeave);
                 class="absolute top-1/3 left-1/2 size-12 -translate-x-1/2 text-neutral-400"
               />
               <span class="absolute bottom-0 left-0 max-w-full p-3 text-base lg:text-lg">
-                <span class="block"
-                  ><span class="bg-white/90 px-1 py-0.5 text-sm">{{ child.count }} фото</span></span
+                <span
+                  class="flex w-fit items-center gap-1 bg-white/90 px-1.5 py-0.5 text-sm tabular-nums"
                 >
+                  <template v-if="childCounts.has(child.id)">
+                    <EditorIcon name="Album" class="size-4" />
+                    <span class="sr-only">Вложенных альбомов</span>
+                    {{ childCounts.get(child.id) }}
+                    <span aria-hidden="true" class="mx-1 h-3 border-l border-neutral-400" />
+                  </template>
+                  <EditorIcon name="Photo" class="size-4" />
+                  <span class="sr-only">Фотографий</span>
+                  {{ child.count }}
+                </span>
                 <span
                   class="bg-white/90 box-decoration-clone px-1 py-0.5 font-raleway font-semibold wrap-anywhere"
                   >{{ child.title }}</span

@@ -15,6 +15,7 @@ defineProps<{
     | 'Clear'
     | 'Link'
     | 'Photo'
+    | 'Album'
     | 'VideoCamera'
     | 'ChevronDoubleRight'
     | 'ChevronDoubleLeft'
