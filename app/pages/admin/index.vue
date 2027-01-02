@@ -117,7 +117,7 @@ const cards = computed(() => rows.value.map((post) => ({ ...post, badge: badge(p
       <h1 class="sr-only">Публикации</h1>
       <nav
         aria-label="Раздел публикаций"
-        class="flex gap-5 font-raleway text-2xl font-bold md:gap-8 md:text-4xl"
+        class="flex gap-5 font-raleway text-2xl font-semibold md:gap-8 md:text-4xl"
       >
         <NuxtLink
           v-for="key in CATEGORIES"
