@@ -191,19 +191,27 @@ async function batch(
   id = type === 'add' ? destination.value : albumId.value
 ) {
   if (!id || !ids.length) return;
-  if (
-    type === 'remove' &&
-    !(await ask(
-      'Убрать выбранные снимки и их подписи из альбома? Фотографии останутся в медиатеке.',
-      'Убрать'
-    ))
-  )
-    return;
   busy.value = true;
   error.value = notice.value = '';
   try {
-    await writeAlbum({ type, id, ids });
-    selected.value = [];
+    if (type === 'remove') {
+      const { snapshot, children } = await $fetch('/api/admin/albums/removal', {
+        method: 'POST',
+        headers: { 'X-Editor': 'sakalou' },
+        body: { id, ids }
+      });
+      const nested = children.map((name) => `«${name}»`).join(', ');
+      const message = nested
+        ? `Убрать выбранные снимки из альбома «${album.value?.title}» и вложенных альбомов (${nested})?`
+        : `Убрать выбранные снимки из альбома «${album.value?.title}»?`;
+      const details =
+        'Подписи и обложки с этими снимками будут сняты в указанных альбомах. Файлы, статьи и другие альбомы сохранятся.';
+      if (!(await ask(`${message} ${details}`, 'Убрать'))) return;
+
+      await writeAlbum({ type, id, ids, snapshot });
+    } else {
+      await writeAlbum({ type, id, ids });
+    }
     await reload();
     notice.value =
       type === 'add' ? 'Фотографии добавлены в альбом.' : 'Фотографии убраны из альбома.';

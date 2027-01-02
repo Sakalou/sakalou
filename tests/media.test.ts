@@ -10,7 +10,7 @@ import { listMedia, getMediaPhoto, listAlbums } from '../server/db/queries/media
 import { uploadPhoto } from '../server/services/admin/uploadPhoto';
 import { createStorage } from '../server/storage';
 import { byCaptureTime, readMetadata } from '../app/features/media/prepare';
-import { changeAlbum, changePhoto } from '../server/services/admin/media';
+import { changeAlbum, changePhoto, previewRemoval } from '../server/services/admin/media';
 
 test('Альбомы, приватность и защита связанных фото от удаления', async (t) => {
   const proxy = await getPlatformProxy<{ DB: D1Database; MEDIA: R2Bucket }>({
@@ -102,7 +102,12 @@ test('Альбомы, приватность и защита связанных 
   await assert.rejects(act('trash'), { statusCode: 409 });
   await changeAlbum(db, { type: 'delete', id });
   assert.equal((await listAlbums(db))[0]?.parentId, null);
-  await changeAlbum(db, { type: 'remove', id: child.id, ids: ['p_a'] });
+  const remove = async (id: string, ids: string[]) => {
+    const { snapshot } = await previewRemoval(db, { id, ids });
+    await changeAlbum(db, { type: 'remove', id, ids, snapshot });
+  };
+
+  await remove(child.id, ['p_a']);
   await act('trash');
   assert.equal((await listMedia(db, { view: 'trash', offset: 0 })).items.length, 1);
   await assert.rejects(changeAlbum(db, { ...add, id: child.id }), { statusCode: 409 });
@@ -216,6 +221,71 @@ test('Альбомы, приватность и защита связанных 
   });
   assert.equal((await getMediaPhoto(db, a.id)).alt, 'Вид с перевала');
   assert.equal(await missingCount(), 3);
+
+  await t.test('Вложенные подборки, перенос и подтверждение удаления по всей ветке', async () => {
+    const root = await changeAlbum(db, { ...album, title: 'Маршрут' });
+    const day = await changeAlbum(db, { ...album, title: 'День', parentId: root.id });
+    const best = await changeAlbum(db, { ...album, title: 'Лучшие', parentId: day.id });
+    const other = await changeAlbum(db, { ...album, title: 'Другая поездка' });
+    const target = await changeAlbum(db, { ...album, title: 'Подборка', parentId: other.id });
+    const addTo = (id: string, ids: string[]) => changeAlbum(db, { type: 'add', id, ids });
+    const cover = (id: string) => changeAlbum(db, { type: 'cover', id, photoId: b.id });
+
+    await addTo(root.id, [c.id, a.id]);
+    await changeAlbum(db, {
+      type: 'item',
+      id: root.id,
+      photoId: a.id,
+      position: 2,
+      caption: 'Дом'
+    });
+    await addTo(best.id, [b.id, a.id, b.id]);
+    await addTo(best.id, [b.id]);
+    const loaded = await upload(undefined, undefined, best.id);
+    assert.deepEqual(await list(root.id), [c.id, a.id, b.id, loaded.id]);
+    assert.deepEqual(await list(day.id), [b.id, a.id, loaded.id]);
+    assert.deepEqual(await list(best.id), await list(day.id));
+    const memberships = (await getMediaPhoto(db, a.id)).memberships;
+    assert.equal(memberships.find((m) => m.id === root.id)?.caption, 'Дом');
+    assert.equal(memberships.find((m) => m.id === day.id)?.caption, null);
+
+    await remove(best.id, [loaded.id]);
+    assert.deepEqual(await list(best.id), [b.id, a.id]);
+    assert.deepEqual(await list(day.id), [b.id, a.id, loaded.id]);
+    assert.deepEqual(await list(root.id), [c.id, a.id, b.id, loaded.id]);
+
+    await addTo(target.id, [a.id]);
+    await changeAlbum(db, { ...album, id: day.id, title: 'День', parentId: target.id });
+    assert.deepEqual(await list(root.id), [c.id, a.id, b.id, loaded.id]);
+    assert.deepEqual(await list(target.id), [a.id, b.id, loaded.id]);
+    assert.deepEqual(await list(other.id), await list(target.id));
+
+    for (const id of [root.id, other.id, target.id, day.id, best.id]) await cover(id);
+    const selection = { id: target.id, ids: [b.id, loaded.id] };
+    const plan = await previewRemoval(db, selection);
+    assert.deepEqual(plan.children.sort(), ['День', 'Лучшие']);
+    await assert.rejects(changeAlbum(db, { type: 'remove', ...selection }), { statusCode: 422 });
+    await addTo(best.id, [loaded.id]);
+    await assert.rejects(
+      changeAlbum(db, { type: 'remove', ...selection, snapshot: plan.snapshot }),
+      { statusCode: 409 }
+    );
+    assert.deepEqual(await list(best.id), [b.id, a.id, loaded.id]);
+    assert.equal((await listAlbums(db)).find((r) => r.id === day.id)?.coverPhotoId, b.id);
+
+    await remove(target.id, selection.ids);
+    const all = await listAlbums(db);
+    for (const id of [target.id, day.id, best.id]) {
+      assert.deepEqual(await list(id), [a.id]);
+      assert.equal(all.find((r) => r.id === id)?.coverPhotoId, null);
+    }
+    for (const id of [root.id, other.id]) {
+      assert.ok((await list(id)).includes(b.id));
+      assert.equal(all.find((r) => r.id === id)?.coverPhotoId, b.id);
+    }
+    await changeAlbum(db, { type: 'delete', id: best.id });
+    assert.deepEqual(await list(day.id), [a.id]);
+  });
 
   const [post] = await db
     .insert(schema.posts)

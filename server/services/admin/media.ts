@@ -56,6 +56,45 @@ export async function changePhoto(db: Db, id: string, body: unknown) {
   return result;
 }
 
+const selection = z.object({ id: key, ids: z.array(key).min(1).max(500) });
+
+// Один и тот же упорядоченный список связей для диалога и проверки внутри DELETE.
+function removalSnapshot(id: string, ids: string[]) {
+  return sql`(
+    WITH RECURSIVE branch(id) AS (
+      SELECT id FROM albums WHERE id = ${id}
+      UNION ALL
+      SELECT a.id FROM albums a JOIN branch b ON a.parent_id = b.id
+    )
+    SELECT json_group_array(json_array(album_id, title, photo_id)) FROM (
+      SELECT p.album_id, a.title, p.photo_id
+      FROM branch b JOIN albums a ON a.id = b.id JOIN album_photos p ON p.album_id = b.id
+      WHERE p.photo_id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))
+      ORDER BY p.album_id, p.photo_id
+    )
+  )`;
+}
+
+export async function previewRemoval(db: Db, body: unknown) {
+  const parsed = selection.safeParse(body);
+  if (!parsed.success)
+    throw createError({ statusCode: 422, message: 'Проверьте выбранные снимки' });
+  const { id, ids } = parsed.data;
+  const { snapshot } = await db.get<{ snapshot: string }>(
+    sql`SELECT ${removalSnapshot(id, ids)} AS snapshot`
+  );
+  const rows = z.array(z.tuple([key, z.string(), key])).parse(JSON.parse(snapshot));
+  const affected = new Map<string, string>();
+  let count = 0;
+  for (const [albumId, title] of rows) {
+    if (albumId === id) count++;
+    else affected.set(albumId, title);
+  }
+
+  if (count !== new Set(ids).size) throw conflict('Состав альбома изменился. Обновите список.');
+  return { snapshot, children: [...affected.values()] };
+}
+
 const albumAction = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('save'),
@@ -65,8 +104,8 @@ const albumAction = z.discriminatedUnion('type', [
     parentId: key.nullable()
   }),
   z.object({ type: z.literal('delete'), id: key }),
-  z.object({ type: z.literal('add'), id: key, ids: z.array(key).min(1).max(500) }),
-  z.object({ type: z.literal('remove'), id: key, ids: z.array(key).min(1).max(500) }),
+  selection.extend({ type: z.literal('add') }),
+  selection.extend({ type: z.literal('remove'), snapshot: z.string().min(1) }),
   z.object({ type: z.literal('cover'), id: key, photoId: key.nullable() }),
   z.object({
     type: z.literal('item'),
@@ -110,14 +149,18 @@ export async function changeAlbum(db: Db, body: unknown) {
  ON CONFLICT(album_id,photo_id) DO NOTHING`);
         break;
       case 'remove': {
-        const ids = sql`(select value from json_each(${JSON.stringify(action.ids)}))`;
-        await db.batch([
-          db
-            .update(albums)
-            .set({ coverPhotoId: null })
-            .where(and(target, sql`cover_photo_id in ${ids}`)),
-          db.delete(albumPhotos).where(and(member, sql`photo_id in ${ids}`))
-        ]);
+        const { ids, snapshot } = action;
+        const removed = await db.delete(albumPhotos).where(sql`
+          (album_id, photo_id) IN (
+            SELECT json_extract(value, '$[0]'), json_extract(value, '$[2]')
+            FROM json_each(${snapshot})
+            WHERE ${removalSnapshot(id, ids)} = ${snapshot}
+          )
+        `);
+        if (!removed.meta.changes)
+          throw conflict(
+            'Состав альбомов изменился. Проверьте выбор и подтвердите удаление заново.'
+          );
         break;
       }
       case 'cover': {
