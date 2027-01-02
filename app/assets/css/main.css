@@ -13,6 +13,10 @@ html {
   height: 100%;
 }
 
+html:has(.pswp--open) {
+  overflow: hidden;
+}
+
 #__nuxt {
   display: contents;
 }

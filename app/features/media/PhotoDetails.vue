@@ -7,10 +7,7 @@ import { writeAlbum, mediaError, type Album } from './albums';
 const props = defineProps<{ photo: PublicPhoto; album?: Album }>();
 const emit = defineEmits<{ close: []; saved: [] }>();
 
-const dialog = useTemplateRef('dialog');
-
-onMounted(() => dialog.value?.showModal());
-
+const ask = useConfirmation();
 const url = `/api/admin/photos/${props.photo.id}` as const;
 
 const { data, error: loadError } = useFetch(url, { server: false });
@@ -43,8 +40,12 @@ const changedItem = computed(
 
 const dirty = computed(() => changedPhoto.value || changedItem.value);
 
-function close() {
-  if (!busy.value && (!dirty.value || confirm('Закрыть без сохранения изменений?'))) emit('close');
+async function close() {
+  if (
+    !busy.value &&
+    (!dirty.value || (await ask('Закрыть без сохранения изменений?', 'Не сохранять')))
+  )
+    emit('close');
 }
 
 const labels = {
@@ -70,14 +71,20 @@ async function save(type: 'trash' | 'restore' | 'edit' | 'cover') {
   if (!data.value) return;
   if (
     type === 'trash' &&
-    !confirm('Переместить фотографию в корзину? Прямая ссылка останется доступной.')
+    !(await ask(
+      'Переместить фотографию в корзину? Прямая ссылка останется доступной.',
+      'В корзину'
+    ))
   )
     return;
   if (
     type === 'edit' &&
     visible.value &&
     !data.value.visible &&
-    !confirm('Разрешить показ координат во всех статьях, где включён показ мест съёмки?')
+    !(await ask(
+      'Разрешить показ координат во всех статьях, где включён показ мест съёмки?',
+      'Разрешить'
+    ))
   )
     return;
   busy.value = true;
@@ -119,18 +126,12 @@ async function save(type: 'trash' | 'restore' | 'edit' | 'cover') {
 </script>
 
 <template>
-  <dialog
-    ref="dialog"
-    class="m-auto max-h-[92svh] w-[min(94vw,960px)] rounded-xl text-inherit backdrop:bg-black/50"
-    @cancel.prevent="close"
+  <UiDialog
+    title="Фотография"
+    :busy
+    class="max-h-[92svh] w-[min(94vw,960px)] rounded-xl"
+    @close="close"
   >
-    <header
-      class="sticky top-0 z-10 flex items-center justify-between border-b border-(--line) bg-(--surface) px-5 py-3"
-    >
-      <h2 class="text-xl font-semibold">Фотография</h2>
-      <button class="secondary" :disabled="busy" @click="close">Закрыть</button>
-    </header>
-
     <div class="grid gap-5 p-5 md:grid-cols-2" :inert="busy">
       <div class="min-w-0 space-y-3">
         <Photo :photo="photo" sizes="(max-width:768px) 90vw,450px" class="max-h-[50svh] w-full" />
@@ -243,5 +244,5 @@ async function save(type: 'trash' | 'restore' | 'edit' | 'cover') {
         <p v-if="error" role="alert" class="error">{{ error }}</p>
       </div>
     </div>
-  </dialog>
+  </UiDialog>
 </template>

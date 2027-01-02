@@ -16,6 +16,7 @@ const date = defineModel<string>('date', { required: true });
 const importing = defineModel<boolean>('importing', { required: true });
 const props = defineProps<{ autoDate: boolean }>();
 
+const ask = useConfirmation();
 const input = useTemplateRef('input');
 
 const error = ref('');
@@ -60,7 +61,7 @@ async function upload(file: File) {
 function canReset() {
   return (
     !Object.keys(corrections.value).length ||
-    window.confirm('Изменение состава треков сбросит ручные поправки к итогам. Продолжить?')
+    ask('Изменение состава треков сбросит ручные поправки к итогам. Продолжить?', 'Продолжить')
   );
 }
 
@@ -73,7 +74,7 @@ async function add() {
     error.value = 'В отчёте может быть до ' + maxTracks + ' треков.';
     return;
   }
-  if (!canReset()) return;
+  if (!(await canReset())) return;
   importing.value = true;
   try {
     for (const file of selected) {
@@ -92,8 +93,8 @@ async function add() {
   }
 }
 
-function remove(index: number) {
-  if (!canReset()) return;
+async function remove(index: number) {
+  if (!(await canReset())) return;
   files.value = files.value.filter((_, i) => i !== index);
   corrections.value = {};
 }

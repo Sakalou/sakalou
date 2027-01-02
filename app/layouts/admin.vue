@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const confirmation = provideConfirmation();
+
 useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Редакция' });
 </script>
 
@@ -25,12 +27,32 @@ useSeoMeta({ robots: 'noindex,nofollow', referrer: 'no-referrer', title: 'Ред
 
     <main class="grow text-neutral-950 dark:text-neutral-100"><slot /></main>
 
+    <UiDialog
+      v-if="confirmation"
+      title="Подтверждение"
+      aria-describedby="confirmation-message"
+      class="w-[min(28rem,92vw)] rounded-xl"
+      @close="confirmation.resolve(false)"
+    >
+      <div class="space-y-5 p-5">
+        <p id="confirmation-message" class="wrap-anywhere">{{ confirmation.message }}</p>
+        <div class="flex flex-wrap justify-end gap-3">
+          <button type="button" class="secondary" autofocus @click="confirmation.resolve(false)">
+            Отмена
+          </button>
+          <button type="button" class="action" @click="confirmation.resolve(true)">
+            {{ confirmation.action }}
+          </button>
+        </div>
+      </div>
+    </UiDialog>
+
     <footer aria-hidden="true" class="h-12 sm:h-14" />
   </div>
 </template>
 
 <style>
-.studio > main:has(.article-editor) + footer {
+.studio > main:has(.article-editor) ~ footer {
   display: none;
 }
 .studio {

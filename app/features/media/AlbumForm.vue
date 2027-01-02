@@ -4,6 +4,7 @@ import { albumOptions, mediaError, writeAlbum, type Album } from './albums';
 const props = defineProps<{ albums: Album[]; album?: Album; parent?: string }>();
 const emit = defineEmits<{ close: []; saved: [id: string] }>();
 
+const ask = useConfirmation();
 const title = ref(props.album?.title ?? '');
 const description = ref(props.album?.description ?? '');
 const parentId = ref(props.album ? props.album.parentId : props.parent || null);
@@ -13,16 +14,13 @@ const options = albumOptions(props.albums).filter((a) => a.id !== props.album?.i
 const busy = ref(false);
 const error = ref('');
 
-const dialog = useTemplateRef('dialog');
-
-onMounted(() => dialog.value?.showModal());
-
 async function save(remove = false) {
   if (
     remove &&
-    !confirm(
-      `Удалить альбом «${props.album?.title}»? Фото останутся в медиатеке. Подписи и порядок в этом альбоме будут удалены, дочерние альбомы перейдут на верхний уровень.`
-    )
+    !(await ask(
+      `Удалить альбом «${props.album?.title}»? Фото останутся в медиатеке. Подписи и порядок в этом альбоме будут удалены, дочерние альбомы перейдут на верхний уровень.`,
+      'Удалить альбом'
+    ))
   )
     return;
   busy.value = true;
@@ -44,13 +42,13 @@ async function save(remove = false) {
 </script>
 
 <template>
-  <dialog
-    ref="dialog"
-    class="m-auto w-[min(94vw,480px)] rounded-xl p-6 text-inherit backdrop:bg-black/50"
-    @cancel.prevent="!busy && emit('close')"
+  <UiDialog
+    :title="album ? 'Настройки альбома' : 'Новый альбом'"
+    :busy
+    class="w-[min(32rem,92vw)] rounded-xl"
+    @close="emit('close')"
   >
-    <form class="grid gap-4" @submit.prevent="save()">
-      <h2 class="text-xl font-semibold">{{ album ? 'Настройки альбома' : 'Новый альбом' }}</h2>
+    <form class="grid gap-4 p-5" @submit.prevent="save()">
       <label class="field"
         >Название<input v-model.trim="title" required maxlength="240" autofocus
       /></label>
@@ -84,5 +82,5 @@ async function save(remove = false) {
         </button>
       </div>
     </form>
-  </dialog>
+  </UiDialog>
 </template>

@@ -17,7 +17,8 @@ const props = defineProps<{
 const sidebar = inject<Ref<number>>('ride-sidebar', ref(0));
 const openGallery = useGallery();
 
-const modal = useTemplateRef('modal');
+const dialog = useTemplateRef('dialog');
+const modal = computed(() => dialog.value?.element);
 const leaflet = useTemplateRef('leaflet');
 
 // Положение и ширина боковой карты
@@ -139,7 +140,6 @@ watch(leaflet, sync);
 
 function expand(mode: 'photo' | 'fullscreen') {
   dialogMode.value = mode;
-  modal.value?.showModal();
   sync();
 }
 
@@ -188,12 +188,13 @@ defineExpose({ locate });
 
 <template>
   <div class="not-prose text-sm">
-    <dialog
-      ref="modal"
-      aria-label="Карта поездки"
-      class="ride-dialog fixed inset-0 m-0 size-full max-h-none max-w-none border-0 p-0 backdrop:bg-black/60"
-      :class="{ 'min-[1024px]:m-auto min-[1024px]:size-[calc(100%-64px)]': dialogMode === 'photo' }"
-      @click.self="modal?.close()"
+    <UiDialog
+      ref="dialog"
+      :open="!!dialogMode"
+      floating
+      title="Карта поездки"
+      class="size-full max-h-none max-w-none"
+      :class="{ 'min-[1024px]:size-[calc(100%-64px)]': dialogMode === 'photo' }"
       @close="close"
     />
 
@@ -249,7 +250,7 @@ defineExpose({ locate });
             <template v-else>Загружаю карту…</template>
           </div>
 
-          <div class="absolute top-3 right-3 flex gap-2">
+          <div class="absolute top-3 right-3 flex gap-2" :class="{ 'mr-10': dialogMode }">
             <button
               v-if="pictures.length && dialogMode !== 'photo'"
               class="map-action"
@@ -280,9 +281,6 @@ defineExpose({ locate });
             >
               <SiteIcon name="arrows-pointing-out" />
             </button>
-            <button v-else class="map-action" aria-label="Закрыть карту" @click="modal?.close()">
-              <SiteIcon name="x-mark" />
-            </button>
           </div>
         </div>
       </Teleport>
@@ -291,9 +289,6 @@ defineExpose({ locate });
 </template>
 
 <style>
-html:has(.ride-dialog[open]) {
-  overflow: hidden;
-}
 .map-action,
 .ride-map .leaflet-top .leaflet-control:not(.leaflet-control-layers-expanded) > a {
   display: grid;

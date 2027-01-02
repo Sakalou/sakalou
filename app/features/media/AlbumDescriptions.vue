@@ -8,7 +8,8 @@ type Picture = Awaited<ReturnType<typeof albumPhotos>>[number] & { number: numbe
 
 const props = defineProps<{ album: Album }>();
 const emit = defineEmits<{ close: [changed: boolean] }>();
-const dialog = useTemplateRef('dialog');
+
+const ask = useConfirmation();
 const field = useTemplateRef('field');
 const strip = useTemplateRef('strip');
 const controller = new AbortController();
@@ -83,11 +84,14 @@ function select(photo?: Picture) {
   });
 }
 
-function toggleLocation(event: Event) {
+async function toggleLocation(event: Event) {
   const box = event.target as HTMLInputElement;
   if (
     box.checked &&
-    !confirm('Разрешить показ координат во всех статьях, где включён показ мест съёмки?')
+    !(await ask(
+      'Разрешить показ координат во всех статьях, где включён показ мест съёмки?',
+      'Разрешить'
+    ))
   ) {
     box.checked = false;
     return;
@@ -189,7 +193,7 @@ function filter(onlyMissing: boolean) {
 
 async function reset() {
   const photo = current.value;
-  if (!photo || !confirm('Отменить несохранённые изменения этого снимка?')) return;
+  if (!photo || !(await ask('Отменить несохранённые изменения этого снимка?', 'Сбросить'))) return;
   if (!conflict.value) return select(photo);
   transitioning.value = true;
   try {
@@ -210,15 +214,14 @@ async function reset() {
   }
 }
 
-function close() {
-  dialog.value?.close();
+async function close() {
   emit('close', changed.value);
 }
 
-function requestClose() {
+async function requestClose() {
   if (transitioning.value) return;
   if (error.value && !saving.value) {
-    if (confirm('Закрыть без сохранения последних изменений?')) close();
+    if (await ask('Закрыть без сохранения последних изменений?', 'Не сохранять')) close();
     return;
   }
   void navigate(close);
@@ -237,7 +240,6 @@ onBeforeRouteUpdate(async () => {
 });
 
 onMounted(() => {
-  dialog.value?.showModal();
   window.addEventListener('beforeunload', warn);
   void load();
 });
@@ -246,23 +248,20 @@ onBeforeUnmount(() => {
   clearTimeout(timer);
   controller.abort();
   window.removeEventListener('beforeunload', warn);
-  dialog.value?.close();
 });
 </script>
 
 <template>
-  <dialog
-    ref="dialog"
-    aria-labelledby="descriptions-title"
-    class="m-auto h-dvh max-h-dvh w-full max-w-[1440px] overscroll-contain backdrop:bg-black/50 lg:h-[calc(100dvh-48px)] lg:w-[calc(100%-48px)]"
-    @cancel.prevent="requestClose"
+  <UiDialog
+    title="Описания фотографий"
+    :busy="transitioning"
+    class="h-dvh max-h-dvh w-full max-w-[1440px] open:flex open:flex-col lg:h-[calc(100dvh-48px)] lg:w-[calc(100%-48px)]"
+    @close="requestClose"
   >
-    <div class="flex min-h-full flex-col gap-4 p-4 lg:h-full lg:gap-6 lg:p-6">
-      <header class="flex flex-wrap items-center justify-between gap-3">
-        <div class="min-w-0 flex-1">
-          <h2 id="descriptions-title" class="font-raleway text-2xl font-bold">
-            Описания фотографий
-          </h2>
+    <template #header>
+      <div class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0 basis-full lg:flex-1">
+          <h2 class="font-raleway text-2xl font-bold">Описания фотографий</h2>
           <p class="muted truncate">{{ album.title }}</p>
         </div>
         <div v-if="photos.length" class="order-last flex gap-4 text-sm lg:order-none lg:mr-5">
@@ -282,9 +281,10 @@ onBeforeUnmount(() => {
             {{ only ? 'Без описания' : 'Все' }} · {{ only ? remaining : photos.length }}
           </button>
         </div>
-        <button class="secondary" :disabled="transitioning" @click="requestClose">Закрыть</button>
-      </header>
+      </div>
+    </template>
 
+    <div class="flex flex-1 flex-col gap-4 p-4 lg:min-h-0 lg:gap-6 lg:p-6">
       <p v-if="loading" role="status">Загружаю фотографии…</p>
       <p v-else-if="loadingError" role="alert" class="error">
         Не удалось загрузить альбом. <button class="underline" @click="load">Повторить</button>
@@ -402,5 +402,5 @@ onBeforeUnmount(() => {
         </div>
       </template>
     </div>
-  </dialog>
+  </UiDialog>
 </template>

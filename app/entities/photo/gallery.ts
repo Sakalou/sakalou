@@ -78,9 +78,9 @@ export function useGallery() {
       gallery.close();
     }
 
-    dialog?.addEventListener('cancel', cancel);
+    dialog?.addEventListener('cancel', cancel, true);
     gallery.on('destroy', () => {
-      dialog?.removeEventListener('cancel', cancel);
+      dialog?.removeEventListener('cancel', cancel, true);
       current = undefined;
     });
     gallery.on('uiRegister', () =>

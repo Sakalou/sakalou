@@ -26,6 +26,7 @@ import MediaPicker, { type AlbumPosition } from './MediaPicker.vue';
 import TrackLinks from './TrackLinks.vue';
 import TrackImport from '../track-import/TrackImport.vue';
 
+const ask = useConfirmation();
 const route = useRoute();
 const router = useRouter();
 const newArticle = !route.query.draft;
@@ -158,7 +159,11 @@ const confirmations = {
 
 async function change(action: keyof typeof confirmations) {
   closeMenu();
-  if (dirty.value || busy.value || !window.confirm(`«${form.title}». ${confirmations[action]}`))
+  if (
+    dirty.value ||
+    busy.value ||
+    !(await ask(`«${form.title}». ${confirmations[action]}`, 'Подтвердить'))
+  )
     return;
   busy.value = true;
   try {
@@ -203,9 +208,10 @@ async function removeDraft() {
   )
     return;
   if (
-    !window.confirm(
-      `Удалить черновик «${form.title || 'Без названия'}» навсегда? Фотографии останутся в медиатеке.`
-    )
+    !(await ask(
+      `Удалить черновик «${form.title || 'Без названия'}» навсегда? Фотографии останутся в медиатеке.`,
+      'Удалить черновик'
+    ))
   )
     return;
 
@@ -506,8 +512,17 @@ async function publishArticle() {
   const warning = hasPrevious.value
     ? ' Предыдущая версия в истории будет заменена последней публикацией.'
     : '';
-  if (!window.confirm('Опубликовать на /' + form.category + '/' + form.slug + '?' + warning))
+  if (
+    !(await ask(
+      'Опубликовать на /' + form.category + '/' + form.slug + '?' + warning,
+      'Опубликовать'
+    ))
+  )
     return;
+  if (saving.value || conflict.value) {
+    error.value = 'Проверьте состояние сохранения и повторите публикацию.';
+    return;
+  }
   busy.value = true;
   // Открываем вкладку в обработчике клика, пока браузер разрешает это без блокировки.
   const tab = window.open('about:blank', '_blank');

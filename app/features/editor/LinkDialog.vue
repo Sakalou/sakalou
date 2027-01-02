@@ -5,8 +5,6 @@ import { isArticleLink } from '#shared/content/link';
 const props = defineProps<{ editor: Editor }>();
 const emit = defineEmits<{ close: [] }>();
 
-const dialog = useTemplateRef('dialog');
-
 const { doc, selection, schema } = props.editor.state;
 const mark = schema.marks.link!;
 const range = getMarkRange(selection.$from, mark);
@@ -55,8 +53,6 @@ function choose(post: { title: string; path: string }) {
   searching.value = false;
 }
 
-onMounted(() => dialog.value?.showModal());
-
 function apply(remove = false) {
   if (!remove && !valid.value) return;
   const url = href.value.trim();
@@ -75,20 +71,17 @@ function apply(remove = false) {
     chain.setLink({ href: url, target: newTab.value ? '_blank' : null });
   }
   chain.setTextSelection(remove ? to : from + text.length).run();
-  dialog.value?.close();
+  emit('close');
 }
 </script>
 
 <template>
-  <dialog
-    ref="dialog"
-    aria-label="Ссылка"
-    class="m-auto w-[min(32rem,92vw)] rounded-xl p-5 backdrop:bg-black/40"
+  <UiDialog
+    :title="existing ? 'Изменить ссылку' : 'Добавить ссылку'"
+    class="w-[min(32rem,92vw)] rounded-xl"
     @close="emit('close')"
   >
-    <form class="grid grid-cols-1 gap-4" @submit.prevent="apply()">
-      <h2 class="text-lg font-semibold">{{ existing ? 'Изменить ссылку' : 'Добавить ссылку' }}</h2>
-
+    <form class="grid grid-cols-1 gap-4 p-5" @submit.prevent="apply()">
       <label class="field"
         >Адрес ссылки
         <input
@@ -167,11 +160,11 @@ function apply(remove = false) {
           Убрать ссылку
         </button>
 
-        <button type="button" class="secondary" @click="dialog?.close()">Отмена</button>
+        <button type="button" class="secondary" @click="emit('close')">Отмена</button>
         <button class="action" :disabled="!valid">
           {{ existing ? 'Применить' : 'Вставить ссылку' }}
         </button>
       </div>
     </form>
-  </dialog>
+  </UiDialog>
 </template>

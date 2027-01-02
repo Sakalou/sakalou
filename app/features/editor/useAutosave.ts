@@ -9,6 +9,7 @@ export function useAutosave(
   hasDraft: Ref<boolean>,
   importing: Ref<boolean>
 ) {
+  const ask = useConfirmation();
   const router = useRouter();
 
   const dirty = ref(false);
@@ -182,7 +183,7 @@ export function useAutosave(
     try {
       await flush();
       if (!dirty.value) return true;
-      if (confirm('Изменения не сохранены. Выйти и потерять их?')) return true;
+      if (await ask('Изменения не сохранены. Выйти и потерять их?', 'Выйти')) return true;
       if (form.id) void router.replace({ query: { draft: form.id } });
       return false;
     } finally {

@@ -19,6 +19,7 @@ import type { PublicPhoto } from '#shared/types/photo';
 
 definePageMeta({ layout: 'admin', key: false });
 
+const ask = useConfirmation();
 const route = useRoute();
 const router = useRouter();
 
@@ -185,7 +186,10 @@ async function batch(
   if (!id || !ids.length) return;
   if (
     type === 'remove' &&
-    !confirm('Убрать выбранные снимки и их подписи из альбома? Фотографии останутся в медиатеке.')
+    !(await ask(
+      'Убрать выбранные снимки и их подписи из альбома? Фотографии останутся в медиатеке.',
+      'Убрать'
+    ))
   )
     return;
   busy.value = true;
@@ -206,7 +210,10 @@ async function batch(
 function canLeave() {
   if (uploading.value || busy.value) return false;
 
-  return !uploader.value?.hasFiles || confirm('Покинуть альбом? Очередь загрузки будет очищена.');
+  return (
+    !uploader.value?.hasFiles ||
+    ask('Покинуть альбом? Очередь загрузки будет очищена.', 'Покинуть альбом')
+  );
 }
 
 onBeforeRouteUpdate((to) => {

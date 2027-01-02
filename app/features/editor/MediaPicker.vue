@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiDialog } from '#components';
 import { Photo } from '~/entities/photo';
 import type { PublicPhoto } from '#shared/types/photo';
 import EditorIcon from './EditorIcon.vue';
@@ -35,9 +36,10 @@ const emit = defineEmits<{
   remember: [album: string, position: AlbumPosition];
 }>();
 
+const ask = useConfirmation();
 const gallery = useGallery();
 
-const dialog = useTemplateRef<HTMLElement>('dialog');
+const scroller = useTemplateRef('scroller');
 const sentinel = useTemplateRef('sentinel');
 
 const hideUsed = ref(false);
@@ -75,7 +77,7 @@ async function zoom(index: number) {
   }
   await gallery(
     visible.value.map((p) => slide(p, p.alt)),
-    dialog.value instanceof HTMLDialogElement ? dialog.value : undefined,
+    scroller.value?.closest('dialog') ?? undefined,
     index
   );
 }
@@ -85,7 +87,7 @@ let timer: ReturnType<typeof setTimeout>;
 
 function toggleUpload() {
   showUpload.value = !showUpload.value;
-  if (showUpload.value && dialog.value) dialog.value.scrollTop = 0;
+  if (showUpload.value && scroller.value) scroller.value.scrollTop = 0;
 }
 
 function scheduleRemember() {
@@ -100,7 +102,7 @@ let shownAlbum = '';
 let shownQuery = '';
 
 function remember() {
-  const el = dialog.value;
+  const el = scroller.value;
   if (
     !el?.clientHeight ||
     !grid.value ||
@@ -123,7 +125,7 @@ function remember() {
 }
 
 function restore(position?: AlbumPosition) {
-  const el = dialog.value;
+  const el = scroller.value;
   if (!el?.clientHeight || !grid.value || !position || !Number.isFinite(position.top)) return;
   // Привязка к снимку сохраняет место при смене числа колонок.
   const anchor = Array.from(grid.value.children).find(
@@ -137,13 +139,13 @@ function restore(position?: AlbumPosition) {
   } else el.scrollTop = position.top;
 }
 
-function close(photo?: PublicPhoto) {
+async function close(photo?: PublicPhoto) {
   remember();
   if (busy.value || (photo && !available(photo))) return;
   if (
     !props.inline &&
     uploader.value?.hasFiles &&
-    !confirm('Закрыть окно и очистить очередь загрузки?')
+    !(await ask('Закрыть окно и очистить очередь загрузки?', 'Очистить очередь'))
   )
     return;
   if (photo) emit('pick', photo);
@@ -180,7 +182,7 @@ async function load(reset = false, uploadedIds?: string[], rest = false) {
     items.value = [];
     offset.value = 0;
     more.value = false;
-    if (dialog.value) dialog.value.scrollTop = 0;
+    if (scroller.value) scroller.value.scrollTop = 0;
   }
   const position =
     !uploadedIds && reset && shownAlbum && !shownQuery ? props.positions[shownAlbum] : undefined;
@@ -212,12 +214,12 @@ async function load(reset = false, uploadedIds?: string[], rest = false) {
     if (reset) {
       await nextTick();
       restore(position);
-      if (uploadedIds && album.value && grid.value && dialog.value) {
+      if (uploadedIds && album.value && grid.value && scroller.value) {
         const added = Array.from(grid.value.children).find((el) =>
           uploadedIds.includes(el.getAttribute('data-photo') ?? '')
         );
         if (added && header.value)
-          dialog.value.scrollTop +=
+          scroller.value.scrollTop +=
             added.getBoundingClientRect().top - header.value.getBoundingClientRect().bottom;
       }
     }
@@ -266,8 +268,7 @@ function updateDescription(update: PhotoAlt) {
 
 onMounted(async () => {
   stopListening = listenPhotoAlt(updateDescription);
-  if (dialog.value instanceof HTMLDialogElement) dialog.value.showModal();
-  if (props.inline && dialog.value) {
+  if (props.inline && scroller.value) {
     observer = new IntersectionObserver(
       (entries) => {
         if (
@@ -278,7 +279,7 @@ onMounted(async () => {
         )
           void load();
       },
-      { root: dialog.value, rootMargin: '240px' }
+      { root: scroller.value, rootMargin: '240px' }
     );
   }
   window.addEventListener('pagehide', remember);
@@ -303,163 +304,167 @@ onBeforeUnmount(() => {
 
 <template>
   <component
-    :is="inline ? 'div' : 'dialog'"
-    ref="dialog"
+    :is="inline ? 'div' : UiDialog"
+    v-bind="inline ? {} : { title: cover ? 'Выбрать обложку' : 'Вставить фотографию', busy }"
     :class="
       inline
-        ? 'min-h-0 overflow-y-auto overscroll-contain px-1 pb-3'
-        : 'm-auto max-h-[90svh] w-[min(94vw,900px)] rounded-2xl bg-(--surface) text-inherit backdrop:bg-black/50'
+        ? 'flex min-h-0 flex-col'
+        : 'max-h-[90svh] w-[min(94vw,900px)] rounded-xl open:flex open:flex-col'
     "
-    @scroll.passive="scheduleRemember"
-    @cancel.prevent="!busy && close()"
+    @close="close()"
   >
     <div
-      ref="header"
-      class="sticky top-0 z-10 space-y-3 pb-3"
-      :class="inline ? 'bg-white dark:bg-neutral-900' : 'bg-(--surface) p-5'"
+      ref="scroller"
+      :tabindex="inline ? undefined : -1"
+      :autofocus="!inline"
+      class="min-h-0 overflow-y-auto overscroll-contain"
+      :class="{ 'px-1 pb-3': inline }"
+      @scroll.passive="scheduleRemember"
     >
-      <div v-if="!inline" class="flex items-center justify-between">
-        <h2 class="text-xl font-semibold">
-          {{ cover ? 'Выбрать обложку' : 'Вставить фотографию' }}
-        </h2>
-        <button aria-label="Закрыть" :disabled="busy" class="px-2 text-2xl" @click="close()">
-          ×
-        </button>
-      </div>
-
-      <label class="field"
-        ><select
-          v-model="album"
-          aria-label="Альбом"
-          :disabled="busy || uploader?.hasFiles"
-          @change="selectAlbum"
-        >
-          <option value="">Все альбомы</option>
-          <option v-for="a in options" :key="a.id" :value="a.id">{{ a.label }}</option>
-        </select></label
+      <div
+        ref="header"
+        class="sticky top-0 z-10 space-y-3 pb-3"
+        :class="inline ? 'bg-white dark:bg-neutral-900' : 'bg-(--surface) p-5'"
       >
+        <label class="field"
+          ><select
+            v-model="album"
+            aria-label="Альбом"
+            :disabled="busy || uploader?.hasFiles"
+            @change="selectAlbum"
+          >
+            <option value="">Все альбомы</option>
+            <option v-for="a in options" :key="a.id" :value="a.id">{{ a.label }}</option>
+          </select></label
+        >
 
-      <form class="flex gap-2" @submit.prevent="load(true)">
-        <label class="field min-w-0 grow"
-          ><input
-            v-model="search"
-            type="search"
-            maxlength="120"
-            aria-label="Поиск по описанию"
-            placeholder="Поиск по описанию"
+        <form class="flex gap-2" @submit.prevent="load(true)">
+          <label class="field min-w-0 grow"
+            ><input
+              v-model="search"
+              type="search"
+              maxlength="120"
+              aria-label="Поиск по описанию"
+              placeholder="Поиск по описанию"
+              :disabled="busy"
+              @search="!search && load(true)"
+          /></label>
+
+          <button
+            class="grid w-9 place-items-center rounded-lg border border-(--line)"
             :disabled="busy"
-            @search="!search && load(true)"
-        /></label>
-
-        <button
-          class="grid w-9 place-items-center rounded-lg border border-(--line)"
-          :disabled="busy"
-          title="Найти"
-          aria-label="Найти"
-        >
-          <EditorIcon name="MagnifyingGlass" />
-        </button>
-
-        <button
-          type="button"
-          class="grid w-9 place-items-center rounded-lg border border-(--line)"
-          :aria-expanded="showUpload"
-          title="Загрузить фото"
-          aria-label="Загрузить фото"
-          @click="toggleUpload"
-        >
-          <EditorIcon name="Plus" />
-        </button>
-      </form>
-
-      <div v-if="!cover" class="flex items-center gap-2 text-sm">
-        <label class="flex items-center gap-2"
-          ><input v-model="hideUsed" type="checkbox" />Скрыть вставленные</label
-        >
-        <span title="Вставлено из загруженных миниатюр" class="muted ml-auto"
-          >{{ used }} из {{ items.length }}{{ more ? '+' : '' }}</span
-        >
-      </div>
-    </div>
-
-    <div class="space-y-3" :class="{ 'px-5 pb-5': !inline }">
-      <UploadPhotos
-        v-show="showUpload"
-        ref="uploader"
-        v-model:busy="uploading"
-        :album-id="album"
-        :inert="loading || adding"
-        @uploaded="uploaded"
-      />
-
-      <p v-if="error" role="alert" class="error">{{ error }}</p>
-      <p v-else-if="!busy && !visible.length && !more" class="muted">Нет подходящих фотографий.</p>
-
-      <div ref="grid" class="grid grid-cols-[repeat(auto-fill,minmax(min(156px,100%),1fr))] gap-1">
-        <div
-          v-for="(photo, index) in visible"
-          :key="photo.id"
-          :data-photo="photo.id"
-          class="group relative"
-        >
-          <button
-            class="block w-full overflow-hidden group-hover:opacity-90"
-            :class="{
-              'cursor-grab active:cursor-grabbing': inline && available(photo),
-              'opacity-50': !photo.alt.trim()
-            }"
-            :title="photo.alt.trim() || missingAlt"
-            :aria-label="photo.alt.trim() || missingAlt"
-            :disabled="!available(photo)"
-            :draggable="!!inline && available(photo)"
-            @dragstart="drag($event, photo)"
-            @dragend="emit('dragPhoto', undefined)"
-            @click="close(photo)"
+            title="Найти"
+            aria-label="Найти"
           >
-            <Photo
-              :photo="photo"
-              sizes="210px"
-              fit="cover"
-              alt=""
-              class="pointer-events-none aspect-4/3 select-none"
-            />
+            <EditorIcon name="MagnifyingGlass" />
           </button>
 
-          <NuxtLink
-            v-if="!photo.alt.trim()"
-            :to="album ? albumPath(album) : '/admin/media?view=all'"
-            target="_blank"
-            rel="noopener"
-            :title="missingAlt"
-            :aria-label="missingAlt"
-            class="absolute top-0 left-0 grid size-8 place-items-center bg-black/70 text-white"
-          >
-            <EditorIcon name="ExclamationTriangle" />
-          </NuxtLink>
-          <span
-            v-else-if="insertedPhotos.has(photo.id)"
-            class="pointer-events-none absolute top-0 left-0 grid size-8 place-items-center bg-black/70 text-white"
-          >
-            <EditorIcon name="Check" /><span class="sr-only">В тексте</span>
-          </span>
-
           <button
-            v-if="inline || !photo.alt.trim()"
-            class="absolute top-0 right-0 grid size-8 place-items-center bg-black/70 text-white group-focus-within:opacity-100 group-hover:opacity-100"
-            :class="{ 'opacity-0': !!photo.alt.trim() }"
-            :aria-label="'Посмотреть: ' + (photo.alt || 'фотография без описания')"
-            title="Посмотреть"
-            @click="zoom(index)"
+            type="button"
+            class="grid w-9 place-items-center rounded-lg border border-(--line)"
+            :aria-expanded="showUpload"
+            title="Загрузить фото"
+            aria-label="Загрузить фото"
+            @click="toggleUpload"
           >
-            <SiteIcon name="magnifying-glass-plus" />
+            <EditorIcon name="Plus" />
           </button>
+        </form>
+
+        <div v-if="!cover" class="flex items-center gap-2 text-sm">
+          <label class="flex items-center gap-2"
+            ><input v-model="hideUsed" type="checkbox" />Скрыть вставленные</label
+          >
+          <span title="Вставлено из загруженных миниатюр" class="muted ml-auto"
+            >{{ used }} из {{ items.length }}{{ more ? '+' : '' }}</span
+          >
         </div>
       </div>
 
-      <p v-if="busy && !uploading" class="muted" role="status">Загрузка…</p>
-      <button v-else-if="more" ref="sentinel" class="secondary" @click="load()">
-        Показать ещё
-      </button>
+      <div class="space-y-3" :class="{ 'px-5 pb-5': !inline }">
+        <UploadPhotos
+          v-show="showUpload"
+          ref="uploader"
+          v-model:busy="uploading"
+          :album-id="album"
+          :inert="loading || adding"
+          @uploaded="uploaded"
+        />
+
+        <p v-if="error" role="alert" class="error">{{ error }}</p>
+        <p v-else-if="!busy && !visible.length && !more" class="muted">
+          Нет подходящих фотографий.
+        </p>
+
+        <div
+          ref="grid"
+          class="grid grid-cols-[repeat(auto-fill,minmax(min(156px,100%),1fr))] gap-1"
+        >
+          <div
+            v-for="(photo, index) in visible"
+            :key="photo.id"
+            :data-photo="photo.id"
+            class="group relative"
+          >
+            <button
+              class="block w-full overflow-hidden group-hover:opacity-90"
+              :class="{
+                'cursor-grab active:cursor-grabbing': inline && available(photo),
+                'opacity-50': !photo.alt.trim()
+              }"
+              :title="photo.alt.trim() || missingAlt"
+              :aria-label="photo.alt.trim() || missingAlt"
+              :disabled="!available(photo)"
+              :draggable="!!inline && available(photo)"
+              @dragstart="drag($event, photo)"
+              @dragend="emit('dragPhoto', undefined)"
+              @click="close(photo)"
+            >
+              <Photo
+                :photo="photo"
+                sizes="210px"
+                fit="cover"
+                alt=""
+                class="pointer-events-none aspect-4/3 select-none"
+              />
+            </button>
+
+            <NuxtLink
+              v-if="!photo.alt.trim()"
+              :to="album ? albumPath(album) : '/admin/media?view=all'"
+              target="_blank"
+              rel="noopener"
+              :title="missingAlt"
+              :aria-label="missingAlt"
+              class="absolute top-0 left-0 grid size-8 place-items-center bg-black/70 text-white"
+            >
+              <EditorIcon name="ExclamationTriangle" />
+            </NuxtLink>
+            <span
+              v-else-if="insertedPhotos.has(photo.id)"
+              class="pointer-events-none absolute top-0 left-0 grid size-8 place-items-center bg-black/70 text-white"
+            >
+              <EditorIcon name="Check" /><span class="sr-only">В тексте</span>
+            </span>
+
+            <button
+              v-if="inline || !photo.alt.trim()"
+              class="absolute top-0 right-0 grid size-8 place-items-center bg-black/70 text-white group-focus-within:opacity-100 group-hover:opacity-100"
+              :class="{ 'opacity-0': !!photo.alt.trim() }"
+              :aria-label="'Посмотреть: ' + (photo.alt || 'фотография без описания')"
+              title="Посмотреть"
+              @click="zoom(index)"
+            >
+              <SiteIcon name="magnifying-glass-plus" />
+            </button>
+          </div>
+        </div>
+
+        <p v-if="busy && !uploading" class="muted" role="status">Загрузка…</p>
+        <button v-else-if="more" ref="sentinel" class="secondary" @click="load()">
+          Показать ещё
+        </button>
+      </div>
     </div>
   </component>
 </template>

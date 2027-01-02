@@ -7,8 +7,6 @@ type Video = YoutubeNode['attrs'];
 const props = defineProps<{ video?: Video }>();
 const emit = defineEmits<{ save: [video: Video]; close: [] }>();
 
-const dialog = useTemplateRef('dialog');
-
 const link = ref(props.video ? 'https://youtu.be/' + props.video.id : '');
 const title = ref(props.video?.title ?? '');
 const horizontal = ref(props.video?.horizontal ?? true);
@@ -19,25 +17,16 @@ watch(parsed, (next) => {
   if (next) horizontal.value = next.horizontal;
 });
 
-onMounted(() => dialog.value?.showModal());
-
 function save() {
   if (!parsed.value) return;
-  dialog.value?.close();
   emit('save', { id: parsed.value.id, title: title.value.trim(), horizontal: horizontal.value });
+  emit('close');
 }
 </script>
 
 <template>
-  <dialog
-    ref="dialog"
-    aria-label="Видео с YouTube"
-    class="m-auto w-[min(30rem,92vw)] rounded-xl p-5 backdrop:bg-black/40"
-    @close="emit('close')"
-  >
-    <form class="grid gap-4 text-base" @submit.prevent="save">
-      <h2 class="text-lg font-semibold">Видео с YouTube</h2>
-
+  <UiDialog title="Видео с YouTube" class="w-[min(32rem,92vw)] rounded-xl" @close="emit('close')">
+    <form class="grid gap-4 p-5 text-base" @submit.prevent="save">
       <label class="field min-w-0"
         >Ссылка на видео
         <input
@@ -70,11 +59,11 @@ function save() {
       </label>
 
       <div class="flex flex-wrap justify-end gap-2">
-        <button type="button" class="secondary" @click="dialog?.close()">Отмена</button>
+        <button type="button" class="secondary" @click="emit('close')">Отмена</button>
         <button class="action" :disabled="!parsed">
           {{ video ? 'Применить' : 'Вставить видео' }}
         </button>
       </div>
     </form>
-  </dialog>
+  </UiDialog>
 </template>
