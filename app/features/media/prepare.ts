@@ -1,6 +1,24 @@
 import { rgbaToThumbHash } from 'thumbhash';
 import exifr from 'exifr';
 
+// exifr 7.1.3 отклоняет ftyp длиннее 50 байт, в том числе HEIC с iPhone (52 байта).
+class ExtendedHeicParser extends exifr.fileParsers.get('heic') {
+  static canHandle(file: DataView) {
+    if (file.byteLength < 52) return false;
+
+    const size = file.getUint32(0);
+    return (
+      size > 50 &&
+      size % 4 === 0 &&
+      size <= file.byteLength &&
+      file.getUint32(4) === 0x66747970 && // ftyp
+      file.getUint32(8) === 0x68656963 // heic
+    );
+  }
+}
+
+exifr.fileParsers.set('extendedHeic', ExtendedHeicParser);
+
 // Canvas рисует в sRGB, но некоторые браузеры добавляют ICCP даже к непрозрачному кадру.
 // Для R2 оставляем только сжатый кадр без повторного кодирования.
 async function imageOnly(blob: Blob) {
@@ -33,13 +51,17 @@ async function decode(file: File) {
   }
 }
 
-export async function readMetadata(file: File) {
+export async function readMetadata(file: File | Uint8Array) {
   const tags: {
+    errors?: unknown[];
     latitude?: number;
     longitude?: number;
     DateTimeOriginal?: string;
     OffsetTimeOriginal?: string;
-  } = (await exifr.parse(file, { reviveValues: false }).catch(() => null)) ?? {};
+  } =
+    (await exifr
+      .parse(file, { reviveValues: false })
+      .catch((error: unknown) => ({ errors: [error] }))) ?? {};
   const location =
     Number.isFinite(tags.latitude) && Number.isFinite(tags.longitude)
       ? [tags.latitude, tags.longitude]
@@ -50,6 +72,7 @@ export async function readMetadata(file: File) {
   const time = date && tags.OffsetTimeOriginal ? Date.parse(date + tags.OffsetTimeOriginal) : NaN;
   const wallTime = date ? Date.parse(date + 'Z') : NaN;
   return {
+    readError: !!tags.errors?.length,
     location,
     takenAt: Number.isFinite(time) ? new Date(time).toISOString() : null,
     wallTime: Number.isFinite(wallTime) ? wallTime : Infinity

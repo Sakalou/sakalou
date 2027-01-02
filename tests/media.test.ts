@@ -9,7 +9,7 @@ import * as schema from '../server/db/schema';
 import { listMedia, getMediaPhoto, listAlbums } from '../server/db/queries/media';
 import { uploadPhoto } from '../server/services/admin/uploadPhoto';
 import { createStorage } from '../server/storage';
-import { byCaptureTime } from '../app/features/media/prepare';
+import { byCaptureTime, readMetadata } from '../app/features/media/prepare';
 import { changeAlbum, changePhoto } from '../server/services/admin/media';
 
 test('Альбомы, приватность и защита связанных фото от удаления', async (t) => {
@@ -241,7 +241,7 @@ test('Альбомы, приватность и защита связанных 
 
 test('Порядок пачки по EXIF с часовыми поясами, без смещения и без времени', () => {
   function entry(wallTime: number, takenAt: string | null = null) {
-    return { meta: { wallTime, takenAt, location: null } };
+    return { meta: { wallTime, takenAt, location: null, readError: false } };
   }
 
   const a = entry(1, '2026-01-02T10:00:00Z');
@@ -252,4 +252,21 @@ test('Порядок пачки по EXIF с часовыми поясами, б
   const c = entry(1);
   const second = [undated, b, c, a];
   assert.deepEqual(second.sort(byCaptureTime(second)), [c, a, b, undated]);
+});
+
+test('HEIC с длинным ftyp без GPS отличается от нечитаемого файла', async () => {
+  // Пустой блок meta после 52-байтового ftyp.
+  const file = Buffer.alloc(64);
+  file.writeUInt32BE(52);
+  file.write('ftypheic', 4);
+  file.write('mif1MiHBMiHAheixMiHEMiPrheicmiaftmap', 16);
+  file.writeUInt32BE(12, 52);
+  file.write('meta', 56);
+
+  const meta = await readMetadata(file);
+  assert.equal(meta.readError, false);
+  assert.equal(meta.location, null);
+
+  file.write('xxxx', 8);
+  assert.equal((await readMetadata(file)).readError, true);
 });

@@ -20,6 +20,10 @@ const visible = ref(true);
 const error = ref('');
 const progress = ref('');
 const summary = ref('');
+const withGps = computed(() => files.value.filter((item) => item.meta.location).length);
+const unreadable = computed(
+  () => files.value.filter(({ meta }) => meta.readError && !meta.location).length
+);
 const completed = computed(() => files.value.filter((item) => item.done).length);
 const failed = computed(() => files.value.filter((item) => item.error));
 const started = ref(false);
@@ -39,7 +43,7 @@ async function select(e: Event) {
   try {
     const entries: Entry[] = [];
     for (const [index, file] of selected.entries()) {
-      progress.value = 'Читаю время съёмки · ' + (index + 1) + ' из ' + selected.length;
+      progress.value = 'Читаю время съёмки и GPS · ' + (index + 1) + ' из ' + selected.length;
       const meta = await readMetadata(file);
       entries.push({ file, meta, uploadId: crypto.randomUUID(), url: URL.createObjectURL(file) });
     }
@@ -152,6 +156,14 @@ onBeforeUnmount(() => {
     <p v-if="summary" role="status">{{ summary }}</p>
 
     <section v-if="files.length" class="space-y-3">
+      <div v-if="!started" class="text-sm" role="status">
+        <p>С GPS — {{ withGps }} из {{ files.length }}</p>
+        <p v-if="unreadable" class="text-amber-800 dark:text-amber-300">
+          Не удалось прочитать EXIF у {{ unreadable }} из {{ files.length }} фото. Они загрузятся
+          без координат.
+        </p>
+      </div>
+
       <div
         class="grid max-h-[38svh] grid-cols-[repeat(auto-fill,minmax(78px,1fr))] gap-1 overflow-y-auto"
       >
@@ -160,7 +172,11 @@ onBeforeUnmount(() => {
           :key="item.uploadId"
           class="relative aspect-square overflow-hidden bg-neutral-100 dark:bg-neutral-800"
         >
-          <span class="absolute inset-1 text-xs wrap-anywhere">{{ item.file.name }}</span>
+          <span
+            class="absolute inset-x-1 top-9 line-clamp-2 text-xs leading-3 wrap-anywhere"
+            :title="item.file.name"
+            >{{ item.file.name }}</span
+          >
           <img
             :src="item.url"
             loading="lazy"
@@ -168,6 +184,20 @@ onBeforeUnmount(() => {
             :alt="item.file.name"
             @error="($event.target as HTMLImageElement).style.display = 'none'"
           />
+          <span
+            v-if="!started"
+            class="absolute bottom-0 left-0 px-1 text-xs text-white"
+            :class="
+              item.meta.location
+                ? 'bg-emerald-800'
+                : item.meta.readError
+                  ? 'bg-amber-800'
+                  : 'bg-black/75'
+            "
+          >
+            {{ item.meta.location ? 'Есть GPS' : item.meta.readError ? 'Ошибка EXIF' : 'Без GPS' }}
+          </span>
+
           <span v-if="item.done" class="absolute top-0 right-0 bg-black/70 p-1 text-white"
             ><EditorIcon name="Check"
           /></span>
